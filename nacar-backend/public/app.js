@@ -1009,7 +1009,7 @@
       // Resumen siempre visible (elevador + patente): al tocarlo se despliega o se pliega el detalle.
       '<button type="button" class="bh-resumen" id="bahia-toggle-' + b.id + '" aria-expanded="' + abierta + '">' +
         '<span class="bh-res-elev">' + escapeHtml(b.nombre) + '</span>' +
-        '<span class="bh-res-placa">' + escapeHtml(b.patente) + '</span>' +
+        '<span class="bh-res-placa">' + escapeHtml(b.patente) + (autoDe(b) ? '<small class="bh-res-auto">' + escapeHtml(autoDe(b)) + '</small>' : '') + '</span>' +
         '<span class="bahia-estado-chip ' + (b.listo_en ? 'lista' : 'ocupada') + '" title="Tiempo en horario hábil del taller">' + chipTxt + '</span>' +
         '<span class="bh-res-flecha" aria-hidden="true">▾</span></button>' +
       '<div class="bh-detalle">' +
@@ -1264,6 +1264,8 @@
     var hoy = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     return String(c.fecha).slice(0, 10) > hoy;
   }
+  function autoDe(o) { return [o.marca, o.modelo].filter(Boolean).join(' '); }
+  function autoHtml(o) { var a = autoDe(o); return a ? '<span class="cita-auto">' + escapeHtml(a) + '</span>' : ''; }
   function chipSinConfirmarHtml(c) {
     return citaSinConfirmar(c) ? '<span class="cita-estado cita-sinconf">⚠ Sin confirmar</span>' : '';
   }
@@ -1335,12 +1337,12 @@
     });
     var alto = (fin - ini) * PX;
 
-    var cols = bahiasList.map(function (b) { return { id: String(b.id), nombre: b.nombre, ocupa: (b.vehiculo_id && calDiaSel === hoyKey) ? b.patente : '' }; });
+    var cols = bahiasList.map(function (b) { return { id: String(b.id), nombre: b.nombre, ocupa: (b.vehiculo_id && calDiaSel === hoyKey) ? b.patente : '', ocupaAuto: autoDe(b) }; });
     if (delDia.some(function (c) { return !c.bahia_id; })) cols.push({ id: '', nombre: 'Sin elevador' });
 
     html += '<div class="td" style="grid-template-columns:52px repeat(' + cols.length + ',minmax(150px,1fr))">';
     html += '<div></div>';
-    cols.forEach(function (c) { html += '<div class="td-cab' + (c.ocupa ? ' ocupada' : '') + '">' + escapeHtml(c.nombre) + (c.ocupa ? '<small>● Ocupado · ' + escapeHtml(c.ocupa) + '</small>' : '') + '</div>'; });
+    cols.forEach(function (c) { html += '<div class="td-cab' + (c.ocupa ? ' ocupada' : '') + '">' + escapeHtml(c.nombre) + (c.ocupa ? '<small>● Ocupado · ' + escapeHtml(c.ocupa) + (c.ocupaAuto ? ' · ' + escapeHtml(c.ocupaAuto) : '') + '</small>' : '') + '</div>'; });
 
     html += '<div class="td-eje" style="height:' + alto + 'px">';
     for (var m = ini; m <= fin; m += 60) {
@@ -1373,7 +1375,7 @@
           ' style="top:' + ((it.a - ini) * PX) + 'px;height:' + ((it.b - it.a) * PX - 2) + 'px;left:calc(' + (it.lane * ancho) + '% + 2px);width:calc(' + ancho + '% - 4px)">' +
           (c.atrasado ? '⚠️ ' : '') + (c.no_show ? '🚫 ' : '') + (c.confirmada_cliente ? '✓ ' : '') + (c.respuesta_cliente === 'no' ? '✗ ' : '') +
           '<span class="cita-hora">' + horaCorta(c.hora_inicio) + (c.hora_fin ? '–' + horaCorta(c.hora_fin) : (c.salida_en ? '–' + horaDeTimestamp(c.salida_en) : '')) + '</span>' +
-          '<span class="cita-patente">' + escapeHtml(c.patente) + '</span>' +
+          '<span class="cita-patente">' + escapeHtml(c.patente) + '</span>' + autoHtml(c) +
           (c.ingresado_en && !c.salida_en ? '<span class="cita-estado">● En el taller' + (c.desde_txt ? ' desde ' + c.desde_txt : '') + '</span>' : (c.ingresado_en && c.salida_en ? '<span class="cita-estado">✓ Entregado</span>' : '')) + chipSinConfirmarHtml(c) +
           (c.nota ? '<span class="cita-nota-prev">' + escapeHtml(c.nota) + '</span>' : '') +
           '</button>';
@@ -1525,7 +1527,7 @@
       });
 
       bahiasList.forEach(function (b) {
-        html += '<div class="cal-bahia-label">' + escapeHtml(b.nombre) + (b.vehiculo_id ? '<small class="cal-ocupa">● ' + escapeHtml(b.patente) + '</small>' : '') + '</div>';
+        html += '<div class="cal-bahia-label">' + escapeHtml(b.nombre) + (b.vehiculo_id ? '<small class="cal-ocupa">● ' + escapeHtml(b.patente) + (autoDe(b) ? ' · ' + escapeHtml(autoDe(b)) : '') + '</small>' : '') + '</div>';
         dias.forEach(function (d) {
           var lista = porBahiaDia[b.id + '|' + d.key] || [];
           var chips = lista.map(function (c) {
@@ -1533,7 +1535,7 @@
             return '<button type="button" class="cita-chip' + (c.atrasado ? ' atrasado' : '') + (c.no_show ? ' no-show' : '') + (c.confirmada_cliente ? ' confirmada' : '') + (c.respuesta_cliente === 'no' ? ' atrasado' : '') + (citaSinConfirmar(c) ? ' sin-confirmar' : '') + (c.ingresado_en && !c.salida_en ? ' en-taller' : '') + (c.ingresado_en && c.salida_en ? ' entregado' : '') + '" data-cita-id="' + c.id + '"' + ((c.ingresado_en || c.no_show || !puedeEditarAgenda()) ? '' : ' draggable="true"') + '>' +
               (c.atrasado ? '⚠️ ' : '') + (c.no_show ? '🚫 ' : '') + (c.confirmada_cliente ? '✓ ' : '') + (c.respuesta_cliente === 'no' ? '✗ ' : '') +
               '<span class="cita-hora">' + horaCorta(c.hora_inicio) + (c.hora_fin ? '–' + horaCorta(c.hora_fin) : '') + '</span>' +
-              '<span class="cita-patente">' + escapeHtml(c.patente) + '</span>' + (c.ingresado_en && !c.salida_en ? '<span class="cita-estado">● En el taller' + (c.desde_txt ? ' desde ' + c.desde_txt : '') + '</span>' : '') + chipSinConfirmarHtml(c) +
+              '<span class="cita-patente">' + escapeHtml(c.patente) + '</span>' + autoHtml(c) + (c.ingresado_en && !c.salida_en ? '<span class="cita-estado">● En el taller' + (c.desde_txt ? ' desde ' + c.desde_txt : '') + '</span>' : '') + chipSinConfirmarHtml(c) +
               (notaPrev ? '<span class="cita-nota-prev">' + notaPrev + '</span>' : '') +
               '</button>';
           }).join('');
@@ -3480,7 +3482,7 @@
         return '<div class="rs-bahia ' + cls + '" data-ir="taller" data-bahia="' + b.id + '" role="button" tabindex="0"><div class="rs-barra-estado"></div><div class="rs-bahia-cuerpo">' +
           '<div class="rs-peq">' + escapeHtml(b.nombre) + (b.mecanico ? ' · ' + escapeHtml(b.mecanico) : '') + '</div>' +
           '<div>' + (b.listo ? rsPill('gr', 'Listo para entregar') : rsPill('or', 'En trabajo')) + '</div>' +
-          '<div style="grid-column:1/3;display:flex;align-items:center;gap:10px"><span class="rs-placa">' + escapeHtml(b.patente) + '</span><span style="font-size:15px;font-weight:500">' + escapeHtml(b.auto || '') + '</span></div>' +
+          '<div style="grid-column:1/3"><span class="rs-placa">' + escapeHtml(b.patente) + '</span><div style="font-size:15px;font-weight:500;margin-top:5px">' + escapeHtml(b.auto || '') + '</div></div>' +
           '<div class="rs-peq" style="grid-column:1/3">' + detalle + '</div></div></div>';
       }).join('') + '</div></div>';
 
@@ -3489,7 +3491,7 @@
         ? d.citas.map(function (c) {
             var e = RS_ESTADO[c.estado] || ['gy', c.estado];
             return '<div class="rs-cita" data-ir="agenda" role="button" tabindex="0"><span class="rs-hora">' + escapeHtml(c.hora) + '</span>' +
-              '<span style="min-width:0"><strong style="letter-spacing:.04em">' + escapeHtml(c.patente) + '</strong> <span style="color:#6B5B52">' + escapeHtml(c.auto || '') + '</span></span>' +
+              '<span style="min-width:0"><strong style="letter-spacing:.04em">' + escapeHtml(c.patente) + '</strong><span style="display:block;color:#6B5B52;font-size:13px">' + escapeHtml(c.auto || '') + '</span></span>' +
               rsPill(e[0], e[1]) + '</div>';
           }).join('')
         : '<div class="rs-vacio">No hay citas agendadas para hoy.</div>') + '</div></div>';
