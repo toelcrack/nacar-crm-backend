@@ -1854,7 +1854,7 @@
       bloque += '<div class="tarea-diagnostico">' +
         '<label>Diagnóstico de ' + escapeHtml(t.nombre) + '</label>' +
         '<textarea rows="2" placeholder="Qué se encontró y qué se recomienda..." data-diagnostico="1" data-tarea-idx="' + tIdx + '">' + escapeHtml(t.diagnostico || '') + '</textarea>' +
-        '<label style="margin-top:8px">Fotos de lo que hay que cambiar (opcional)</label>' +
+        '<label style="margin-top:8px">Fotos de los problemas encontrados (puedes agregar varias; salen en el informe)</label>' +
         '<div class="fotos-grid">' + miniaturas +
           '<label class="foto-agregar-btn">+ Agregar foto<input type="file" accept="image/*" multiple data-foto-input="1" data-tarea-idx="' + tIdx + '" hidden /></label>' +
         '</div>' +
@@ -2251,6 +2251,10 @@
         { t: 'Disco trasero' + (b.discosTraMm ? ' — ' + b.discosTraMm + ' mm' : ''), f: b.discosTraFoto },
       ], 'FOTOS DE LOS DISCOS') : '') +
       bloqueFotosHtml([{ t: 'Tablero al ingresar', f: b.fotoTablero }], 'TABLERO') +
+      (b.tareas || []).map(function (t) {
+        var fs = Array.isArray(t.fotos) ? t.fotos : [];
+        return bloqueFotosHtml(fs.map(function (src, i) { return { t: 'Foto ' + (i + 1), f: src }; }), 'FOTOS — ' + String(t.nombre || '').toUpperCase());
+      }).join('') +
       (filasTareas ? '<table><tr><th>TRABAJOS SOLICITADOS</th><th colspan="3">ESTADO</th></tr>' + filasTareas + '</table>' : '') +
       '<div class="obs-box"><h3>OBSERVACIONES</h3><ol>' + liObs + '</ol></div>' +
       '<div class="acciones-no-print"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>' +
