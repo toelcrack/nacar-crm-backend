@@ -1656,7 +1656,7 @@
     'Alineación', 'Balanceo',
     'Cambio neumáticos', 'Rotación de neumáticos',
     'Recarga A/C', 'Bujías',
-    'Aceite caja', 'Aceite diferencial',
+    'Aceite caja', 'Aceite diferencial', 'Cambio de coolant', 'Cambio líquido de frenos',
     'Scanner', 'Simulador de camino', 'Revisión tren delantero', 'Revisión tren trasero',
     'Revisión de niveles', 'Luces', 'Test de fuga', 'Reparación eléctrica', 'Rectificado',
     'Embrague', 'Diagnóstico embrague',

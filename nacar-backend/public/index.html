@@ -414,6 +414,7 @@
   .bh-acciones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px;}
   .bh-acciones .btn{min-height:50px;padding:8px 10px;font-size:15px;line-height:1.2;white-space:normal;margin:0;}
   .bahia-card.ocupada[draggable="true"]{cursor:grab;}
+  .grid-vertical{display:grid;grid-template-columns:1fr;gap:0;}
   .bahia-card.arrastrando{opacity:0.5;}
   .bahia-card.ocupada{-webkit-touch-callout:none;}
   .bahia-card.ocupada .bahia-header{-webkit-user-select:none;user-select:none;}
@@ -799,7 +800,7 @@
     <button class="btn-texto" id="cita-toggle-nuevo" type="button" style="margin:-4px 0 10px" hidden>+ Patente nueva — completar datos del auto</button>
     <div id="cita-vehiculo-nuevo" hidden>
       <p class="campo-label-suelto">Esta patente no está registrada todavía — complétala aquí y se registra junto con la cita:</p>
-      <div class="grid-3">
+      <div class="grid-vertical">
         <div class="campo"><label for="cita-nv-marca">Marca</label>
           <select id="cita-nv-marca"></select>
           <input id="cita-nv-marca-nueva" type="text" placeholder="Nombre de la marca nueva" hidden style="margin-top:6px" />
