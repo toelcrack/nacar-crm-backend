@@ -579,13 +579,17 @@ router.patch('/:id/telefono-cliente', requireAcceso('agenda_editar'), async (req
 router.patch('/:id/tarea', requireAcceso('taller'), async (req, res) => {
   const id = Number(req.params.id);
   const idx = Number((req.body || {}).idx);
-  const estado = (req.body || {}).estado === 'realizado' ? 'realizado' : 'pendiente';
+  const pedido = (req.body || {}).estado;
+  const estado = pedido === 'realizado' ? 'realizado' : (pedido === 'no_realizado' ? 'no_realizado' : 'pendiente');
+  const motivo = String((req.body || {}).motivo || '').trim().slice(0, 200);
   try {
     const c = await pool.query('SELECT tareas FROM citas WHERE id = $1', [id]);
     if (!c.rows[0]) return res.status(404).json({ error: 'Cita no encontrada.' });
     const tareas = Array.isArray(c.rows[0].tareas) ? c.rows[0].tareas : [];
     if (!Number.isInteger(idx) || idx < 0 || idx >= tareas.length) return res.status(400).json({ error: 'Esa tarea no existe.' });
     tareas[idx] = Object.assign({}, tareas[idx], { estado });
+    if (estado === 'no_realizado') tareas[idx].motivo = motivo || 'sin motivo';
+    else delete tareas[idx].motivo;
     await pool.query('UPDATE citas SET tareas = $1::jsonb, actualizado_en = now() WHERE id = $2', [JSON.stringify(tareas), id]);
     res.json({ ok: true });
   } catch (e) {

@@ -991,9 +991,13 @@
       ? '<div class="bh-trabajo"><div class="bh-trabajo-top"><h4>Trabajo de hoy</h4><span>' + hechas + ' de ' + tareas.length + ' listo</span></div>' +
         tareas.map(function (t, i) {
           var hecha = t && t.estado === 'realizado';
-          return '<button type="button" class="bh-tarea' + (hecha ? ' hecha' : '') + '" data-tarea-idx="' + i + '" aria-pressed="' + (hecha ? 'true' : 'false') + '">' +
-            '<span class="bh-check">' + (hecha ? '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') + '</span>' +
-            '<span class="bh-tarea-txt">' + escapeHtml(t && t.nombre ? t.nombre : String(t)) + '</span></button>';
+          var no = t && t.estado === 'no_realizado';
+          return '<div class="bh-tarea-fila">' +
+            '<button type="button" class="bh-tarea' + (hecha ? ' hecha' : '') + (no ? ' no-realizada' : '') + '" data-tarea-idx="' + i + '" aria-pressed="' + (hecha ? 'true' : 'false') + '">' +
+            '<span class="bh-check">' + (hecha ? '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : (no ? '✕' : '')) + '</span>' +
+            '<span class="bh-tarea-txt">' + escapeHtml(t && t.nombre ? t.nombre : String(t)) + (no ? '<small class="bh-tarea-motivo">No se pudo: ' + escapeHtml(t.motivo || 'sin motivo') + '</small>' : '') + '</span></button>' +
+            (hecha ? '' : (no ? '' : '<button type="button" class="bh-tarea-no" data-no-idx="' + i + '" aria-label="No se pudo realizar ' + escapeHtml(t && t.nombre ? t.nombre : '') + '">No se pudo</button>')) +
+            '</div>';
         }).join('') + '</div>'
       : '';
     var notaHtml = b.nota
@@ -1169,11 +1173,22 @@
     document.querySelectorAll('#bahia-' + b.id + ' [data-tarea-idx]').forEach(function (btn) {
       btn.onclick = function () {
         var idx = Number(btn.getAttribute('data-tarea-idx'));
-        var nuevoEstado = btn.classList.contains('hecha') ? 'pendiente' : 'realizado';
+        var nuevoEstado = (btn.classList.contains('hecha') || btn.classList.contains('no-realizada')) ? 'pendiente' : 'realizado';
         btn.disabled = true;
         api('/citas/' + b.cita_id + '/tarea', { method: 'PATCH', body: { idx: idx, estado: nuevoEstado } })
           .then(function () { cargarBahias(); })
           .catch(function (e) { btn.disabled = false; avisar(e.message || 'No se pudo marcar la tarea.', true); });
+      };
+    });
+    document.querySelectorAll('#bahia-' + b.id + ' [data-no-idx]').forEach(function (btn) {
+      btn.onclick = function () {
+        var idx = Number(btn.getAttribute('data-no-idx'));
+        var t = (b.tareas || [])[idx];
+        pedirMotivoNoRealizado(t && t.nombre ? t.nombre : 'Trabajo', function (motivo) {
+          api('/citas/' + b.cita_id + '/tarea', { method: 'PATCH', body: { idx: idx, estado: 'no_realizado', motivo: motivo } })
+            .then(function () { cargarBahias(); })
+            .catch(function (e) { avisar(e.message || 'No se pudo guardar.', true); });
+        });
       };
     });
     document.getElementById('bahia-liberar-' + b.id).onclick = function (e) { liberarBahia(b.id, e.currentTarget); };
@@ -1263,6 +1278,28 @@
     var d = new Date();
     var hoy = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     return String(c.fecha).slice(0, 10) > hoy;
+  }
+  // Motivos para marcar un trabajo como "no se pudo realizar".
+  var MOTIVOS_NO_REALIZADO = ['Falta repuesto', 'Cliente no autorizó', 'Falta tiempo (queda para otra visita)', 'No corresponde / no era necesario', 'Otro motivo'];
+  function pedirMotivoNoRealizado(nombre, alElegir) {
+    var ov = document.createElement('div');
+    ov.className = 'motivo-overlay';
+    ov.innerHTML = '<div class="motivo-hoja" role="dialog" aria-label="Motivo"><h3>¿Por qué no se pudo?</h3><p class="motivo-sub">' + escapeHtml(nombre) + '</p>' +
+      MOTIVOS_NO_REALIZADO.map(function (m, i) { return '<button type="button" class="motivo-op" data-m="' + i + '">' + escapeHtml(m) + '</button>'; }).join('') +
+      '<input type="text" class="motivo-otro" placeholder="Escribe el motivo" hidden />' +
+      '<div class="motivo-acc"><button type="button" class="btn-texto" data-cancelar>Cancelar</button><button type="button" class="btn btn-primario motivo-ok" hidden>Guardar</button></div></div>';
+    document.body.appendChild(ov);
+    function cerrar() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+    var otro = ov.querySelector('.motivo-otro'), ok = ov.querySelector('.motivo-ok');
+    ov.addEventListener('click', function (e) { if (e.target === ov || e.target.hasAttribute('data-cancelar')) cerrar(); });
+    ov.querySelectorAll('.motivo-op').forEach(function (b) {
+      b.onclick = function () {
+        var m = MOTIVOS_NO_REALIZADO[Number(b.getAttribute('data-m'))];
+        if (m === 'Otro motivo') { otro.hidden = false; ok.hidden = false; otro.focus(); return; }
+        cerrar(); alElegir(m);
+      };
+    });
+    ok.onclick = function () { var v = otro.value.trim(); if (!v) { otro.focus(); return; } cerrar(); alElegir(v); };
   }
   function autoDe(o) { return [o.marca, o.modelo].filter(Boolean).join(' '); }
   function autoHtml(o) { var a = autoDe(o); return a ? '<span class="cita-auto">' + escapeHtml(a) + '</span>' : ''; }
@@ -1838,9 +1875,9 @@
     var faltaDiag = necesitaDiag && !t.diagnostico;
     var bloque =
       '<div class="tarea-item">' +
-        '<div class="tarea-nombre">' + escapeHtml(t.nombre) + (faltaDiag ? ' <span class="tarea-alerta">⚠ falta diagnóstico</span>' : '') + '</div>' +
+        '<div class="tarea-nombre">' + escapeHtml(t.nombre) + (faltaDiag ? ' <span class="tarea-alerta">⚠ falta diagnóstico</span>' : '') + (t.estado === 'no_realizado' ? '<small class="tarea-motivo">No se pudo: ' + escapeHtml(t.motivo || 'sin motivo') + '</small>' : '') + '</div>' +
         '<div class="tarea-acciones">' +
-          '<button type="button" class="tarea-estado-btn tarea-solo-taller' + (t.estado === 'realizado' ? ' tarea-estado-realizado' : '') + '" data-toggle-tarea-estado="1" data-tarea-idx="' + tIdx + '">' + (t.estado === 'realizado' ? '✓ Realizado' : 'Pendiente') + '</button>' +
+          '<button type="button" class="tarea-estado-btn tarea-solo-taller' + (t.estado === 'realizado' ? ' tarea-estado-realizado' : '') + (t.estado === 'no_realizado' ? ' tarea-estado-no' : '') + '" data-toggle-tarea-estado="1" data-tarea-idx="' + tIdx + '">' + (t.estado === 'realizado' ? '✓ Realizado' : (t.estado === 'no_realizado' ? '✕ No se pudo' : 'Pendiente')) + '</button>' +
           '<button type="button" class="tarea-vis-btn tarea-solo-taller" data-toggle-tarea-vis="1" data-tarea-idx="' + tIdx + '">' + (t.visibilidad === 'cliente' ? 'Visible cliente' : 'Interno') + '</button>' +
           '<button type="button" class="btn-texto" data-eliminar-tarea="1" data-tarea-idx="' + tIdx + '">✕</button>' +
         '</div>' +
@@ -1993,7 +2030,13 @@
       b.onclick = function () {
         var t = tallerEstado.tareas[Number(b.getAttribute('data-tarea-idx'))];
         if (!t) return;
-        t.estado = (t.estado === 'realizado') ? 'pendiente' : 'realizado';
+        // Pendiente → Realizado → No se pudo (pide el motivo) → Pendiente
+        if (t.estado === 'realizado') {
+          pedirMotivoNoRealizado(t.nombre, function (motivo) { t.estado = 'no_realizado'; t.motivo = motivo; guardarEstadoTaller(true); });
+          return;
+        }
+        t.estado = (t.estado === 'no_realizado') ? 'pendiente' : 'realizado';
+        if (t.estado !== 'no_realizado') delete t.motivo;
         guardarEstadoTaller(true);
       };
     });
@@ -2178,7 +2221,7 @@
     }).join('');
 
     var filasTareas = (b.tareas || []).map(function (t) {
-      var estadoTxt = (t.estado === 'realizado' ? 'Realizado' : 'Pendiente') + (t.visibilidad === 'cliente' ? ' · Visible al cliente' : '');
+      var estadoTxt = (t.estado === 'realizado' ? 'Realizado' : (t.estado === 'no_realizado' ? 'No se pudo realizar — ' + (t.motivo || 'sin motivo') : 'Pendiente')) + (t.visibilidad === 'cliente' ? ' · Visible al cliente' : '');
       var diagTxt = t.diagnostico ? ' — ' + escapeHtml(t.diagnostico) : '';
       return '<tr><td>' + escapeHtml(t.nombre) + '</td><td colspan="3" style="text-align:left;padding-left:10px;">' + escapeHtml(estadoTxt) + diagTxt + '</td></tr>';
     }).join('');
@@ -2204,7 +2247,7 @@
     });
     (b.tareas || []).forEach(function (t) {
       if (esTareaFrenos(t.nombre) && !t.diagnostico) return;
-      var linea = esTareaFrenos(t.nombre) ? t.diagnostico : (t.nombre + ': ' + (t.estado === 'realizado' ? 'realizado.' : 'pendiente.'));
+      var linea = esTareaFrenos(t.nombre) ? t.diagnostico : (t.nombre + ': ' + (t.estado === 'realizado' ? 'realizado.' : (t.estado === 'no_realizado' ? 'no se pudo realizar (' + (t.motivo || 'sin motivo') + ').' : 'pendiente.')));
       if (!esTareaFrenos(t.nombre) && t.diagnostico) linea += ' Diagnóstico: ' + t.diagnostico;
       observaciones.push(linea);
     });
@@ -2309,8 +2352,9 @@
 
     var filasTareas = tareas.map(function (t) {
       var hecho = t.estado === 'realizado';
-      var diag = t.diagnostico ? '<div class="sub">' + escapeHtml(t.diagnostico) + '</div>' : '';
-      return '<tr><td class="chk">' + (hecho ? '☑' : '☐') + '</td><td>' + escapeHtml(t.nombre) + diag + '</td></tr>';
+      var noPudo = t.estado === 'no_realizado';
+      var diag = noPudo ? '<div class="sub">No se pudo realizar: ' + escapeHtml(t.motivo || 'sin motivo') + '</div>' : (t.diagnostico ? '<div class="sub">' + escapeHtml(t.diagnostico) + '</div>' : '');
+      return '<tr><td class="chk">' + (hecho ? '☑' : (noPudo ? '☒' : '☐')) + '</td><td>' + escapeHtml(t.nombre) + diag + '</td></tr>';
     }).join('');
 
     var avisos = (comentarios || []).map(function (m) {
