@@ -2189,7 +2189,7 @@
   }
   var CSS_FOTOS_INFORME = '.fotos-informe{margin:0 0 16px;page-break-inside:avoid;}.fotos-informe h3{margin:0 0 8px;font-size:13px;}.fotos-fila{display:flex;flex-wrap:wrap;gap:10px;}.fotos-fila figure{margin:0;width:200px;}.fotos-fila img{width:200px;height:150px;object-fit:contain;background:#f2f2f2;border:1px solid #333;border-radius:4px;display:block;}.fotos-fila figcaption{font-size:11px;color:#555;margin-top:3px;}';
 
-  function construirInformeHtmlTaller(b, v) {
+  function construirInformeHtmlTaller(b, v, esBorrador) {
     var logoEl = document.getElementById('logo-header');
     var logoSrc = logoEl ? logoEl.src : '';
     var nombreCliente = v ? (v.clienteNombre || '—') : '—';
@@ -2276,8 +2276,10 @@
       '.obs-box ol{margin:0;padding-left:20px;}' +
       '.acciones-no-print{margin-top:24px;}' +
       '.acciones-no-print button{font-family:inherit;font-size:14px;padding:10px 18px;border-radius:8px;border:none;cursor:pointer;background:#D9642E;color:#fff;}' +
+      '.borrador-banner{background:#FFF3CD;border:2px dashed #C99700;color:#6B4E00;font-weight:700;text-align:center;padding:10px;margin:-10px 0 18px;border-radius:6px;}' +
       '@media print{ .acciones-no-print{display:none;} }' +
     '</style></head><body>' +
+      (esBorrador ? '<div class="borrador-banner">BORRADOR — el trabajo todavía no termina; este informe puede cambiar.</div>' : '') +
       '<div class="top">' +
         '<div><h1>INFORME DEL ESTADO DEL VEHÍCULO</h1></div>' +
         '<div class="marca-taller">' +
@@ -2315,6 +2317,11 @@
   document.getElementById('taller-km').addEventListener('blur', function () { guardarEstadoTaller(false); });
   document.getElementById('taller-estado-general').addEventListener('change', function () { guardarEstadoTaller(false); });
   document.getElementById('taller-nota-estado').addEventListener('blur', function () { guardarEstadoTaller(false); });
+  document.getElementById('taller-borrador-informe').onclick = function () {
+    if (!tallerEstado || !tallerVehiculo) return;
+    guardarEstadoTaller(false);
+    abrirVisorDoc(construirInformeHtmlTaller(tallerEstado, tallerVehiculo, true)); // no libera el elevador ni cierra nada
+  };
   document.getElementById('taller-generar-informe').onclick = function () {
     if (!tallerEstado || !tallerVehiculo) return;
     guardarEstadoTaller(false);
