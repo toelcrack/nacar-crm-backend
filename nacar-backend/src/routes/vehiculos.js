@@ -226,9 +226,9 @@ router.get('/:id/historial-taller', requireAcceso('taller'), async (req, res) =>
   res.json({ mantenciones: filas });
 });
 
-// PUT /api/vehiculos/:id  -> editar datos del vehículo (solo administrador). clienteId/
+// PUT /api/vehiculos/:id  -> editar datos del vehículo (administradores y quien puede editar la agenda, ej. el asesor). clienteId/
 // clienteNombre/clienteCorreo funcionan igual que en el POST de creación.
-router.put('/:id', requireAdmin, async (req, res) => {
+router.put('/:id', requireAcceso('agenda_editar'), async (req, res) => {
   const id = Number(req.params.id);
   const { patente, marca, modelo, anio, combustible, motor, vin, clienteId, clienteNombre, clienteCorreo, clienteTelefono } = req.body || {};
   const patenteLimpia = String(patente || '').trim().toUpperCase();
@@ -259,12 +259,12 @@ router.put('/:id', requireAdmin, async (req, res) => {
   }
 });
 
-// PUT /api/vehiculos/:id/cliente  -> reasignar el dueño de un vehículo (solo administrador) —
+// PUT /api/vehiculos/:id/cliente  -> reasignar el dueño de un vehículo (administradores y quien puede editar la agenda) —
 // para el caso real "este auto se vendió, ahora es de otra persona": el auto conserva toda su
 // patente/marca/modelo/motor e historial de mantenciones intacto, solo cambia a quién pertenece.
 // Acepta clienteId (cliente ya existente) o clienteNombre/clienteCorreo (crea uno nuevo, o reusa
 // uno existente con ese correo).
-router.put('/:id/cliente', requireAdmin, async (req, res) => {
+router.put('/:id/cliente', requireAcceso('agenda_editar'), async (req, res) => {
   const id = Number(req.params.id);
   const { clienteId, clienteNombre, clienteCorreo, clienteTelefono } = req.body || {};
   try {

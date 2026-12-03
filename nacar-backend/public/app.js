@@ -349,10 +349,12 @@
       ? '<ul class="historial">' + data.mantenciones.map(function (m) { return renderMant(m, v.combustible); }).join('') + '</ul>'
       : '<p class="sin-mant">Sin mantenciones registradas todavía.</p>';
 
-    var accionesVehiculo = usuarioActual.rol === 'admin'
+    var esAdminVeh = usuarioActual.rol === 'admin';
+    var puedeEditarVeh = esAdminVeh || puedeEditarAgenda();
+    var accionesVehiculo = puedeEditarVeh
       ? '<div class="mant-acciones">' +
           '<button class="btn-texto" id="btn-editar-vehiculo-' + id + '" type="button">Editar datos del vehículo</button>' +
-          '<button class="btn-texto" id="btn-eliminar-vehiculo-' + id + '" type="button">Eliminar vehículo</button>' +
+          (esAdminVeh ? '<button class="btn-texto" id="btn-eliminar-vehiculo-' + id + '" type="button">Eliminar vehículo</button>' : '') +
         '</div>' +
         '<div id="form-vehiculo-editar-' + id + '" class="panel" style="margin-top:10px" hidden>' + formVehiculoEditHtml(id, v) + '</div>'
       : '';
@@ -400,6 +402,8 @@
       cont.querySelectorAll('.btn-eliminar-mant').forEach(function (b) {
         b.onclick = function () { eliminarMantencion(id, Number(b.getAttribute('data-m')), b); };
       });
+    }
+    if (puedeEditarVeh) {
       document.getElementById('btn-editar-vehiculo-' + id).onclick = function () {
         var f = document.getElementById('form-vehiculo-editar-' + id);
         f.hidden = !f.hidden;
@@ -409,7 +413,8 @@
       document.getElementById('btn-cancelar-vehiculo-editar-' + id).onclick = function () {
         document.getElementById('form-vehiculo-editar-' + id).hidden = true;
       };
-      document.getElementById('btn-eliminar-vehiculo-' + id).onclick = function (e) { eliminarVehiculo(id, e.currentTarget); };
+      var btnEliminarVeh = document.getElementById('btn-eliminar-vehiculo-' + id);
+      if (btnEliminarVeh) btnEliminarVeh.onclick = function (e) { eliminarVehiculo(id, e.currentTarget); };
       ligarSelectNuevo('fv-marca-' + id);
       document.getElementById('fv-toggle-dueno-' + id).onclick = function () {
         var el = document.getElementById('fv-dueno-nuevo-' + id);
