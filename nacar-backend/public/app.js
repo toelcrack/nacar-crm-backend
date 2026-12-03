@@ -2222,7 +2222,7 @@
 
     var filasTareas = (b.tareas || []).map(function (t) {
       var estadoTxt = (t.estado === 'realizado' ? 'Realizado' : (t.estado === 'no_realizado' ? 'No se pudo realizar — ' + (t.motivo || 'sin motivo') : 'Pendiente')) + (t.visibilidad === 'cliente' ? ' · Visible al cliente' : '');
-      var diagTxt = t.diagnostico ? ' — ' + escapeHtml(t.diagnostico) : '';
+      var diagTxt = '';
       return '<tr><td>' + escapeHtml(t.nombre) + '</td><td colspan="3" style="text-align:left;padding-left:10px;">' + escapeHtml(estadoTxt) + diagTxt + '</td></tr>';
     }).join('');
 
@@ -2246,10 +2246,9 @@
       if (!(v === '' || v === null || v === undefined)) observaciones.push('Neumático ' + p[1].toLowerCase() + ' en ' + v + '% de vida útil (' + labelPastillaPct(v).toLowerCase() + ').');
     });
     (b.tareas || []).forEach(function (t) {
-      if (esTareaFrenos(t.nombre) && !t.diagnostico) return;
-      var linea = esTareaFrenos(t.nombre) ? t.diagnostico : (t.nombre + ': ' + (t.estado === 'realizado' ? 'realizado.' : (t.estado === 'no_realizado' ? 'no se pudo realizar (' + (t.motivo || 'sin motivo') + ').' : 'pendiente.')));
-      if (!esTareaFrenos(t.nombre) && t.diagnostico) linea += ' Diagnóstico: ' + t.diagnostico;
-      observaciones.push(linea);
+      // El estado de cada trabajo (y su motivo) ya está en la tabla; aquí solo va el diagnóstico escrito, una vez.
+      if (!t.diagnostico) return;
+      observaciones.push(esTareaFrenos(t.nombre) ? t.diagnostico : (t.nombre + ': ' + t.diagnostico));
     });
     if (b.notaEstado) observaciones.push(b.notaEstado);
     if (!observaciones.length) observaciones.push('Sin observaciones.');
