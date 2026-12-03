@@ -1000,7 +1000,7 @@
           return '<div class="bh-tarea-fila">' +
             '<button type="button" class="bh-tarea' + (hecha ? ' hecha' : '') + (no ? ' no-realizada' : '') + '" data-tarea-idx="' + i + '" aria-pressed="' + (hecha ? 'true' : 'false') + '">' +
             '<span class="bh-check">' + (hecha ? '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : (no ? '✕' : '')) + '</span>' +
-            '<span class="bh-tarea-txt">' + escapeHtml(t && t.nombre ? t.nombre : String(t)) + (no ? '<small class="bh-tarea-motivo">No se pudo: ' + escapeHtml(t.motivo || 'sin motivo') + '</small>' : '') + '</span></button>' +
+            '<span class="bh-tarea-txt">' + escapeHtml(t && t.nombre ? t.nombre : String(t)) + (no ? '<small class="bh-tarea-motivo">No se pudo: ' + escapeHtml(t.motivo || 'sin motivo') + '</small>' : '') + (t && detalleTarea(t) ? '<small class="bh-tarea-det">' + escapeHtml(detalleTarea(t)) + '</small>' : '') + '</span></button>' +
             (hecha ? '' : (no ? '' : '<button type="button" class="bh-tarea-no" data-no-idx="' + i + '" aria-label="No se pudo realizar ' + escapeHtml(t && t.nombre ? t.nombre : '') + '">No se pudo</button>')) +
             '</div>';
         }).join('') + '</div>'
@@ -1695,16 +1695,78 @@
   var TAREAS_CATALOGO = [
     'Mantención de aceite', 'Filtro de aceite', 'Filtro de aire', 'Filtro de polen', 'Filtro de combustible',
     'Frenos delanteros', 'Frenos traseros', 'Revisión de neumáticos',
-    'Alineación', 'Balanceo',
+    'Alineación', 'Balanceo', 'Desmontaje',
     'Cambio neumáticos', 'Rotación de neumáticos',
     'Recarga A/C', 'Bujías',
     'Aceite caja', 'Aceite diferencial', 'Cambio de coolant', 'Cambio líquido de frenos',
-    'Scanner', 'Simulador de camino', 'Revisión tren delantero', 'Revisión tren trasero',
+    'Scanner', 'Simulador de camino', 'Revisión tren delantero', 'Reparación tren delantero', 'Revisión tren trasero',
     'Revisión de niveles', 'Luces', 'Test de fuga', 'Reparación eléctrica', 'Rectificado',
     'Embrague', 'Diagnóstico embrague',
     'Otro',
   ];
   var TAREAS_DIAGNOSTICO = ['Simulador de camino', 'Revisión tren delantero', 'Revisión tren trasero', 'Diagnóstico embrague'];
+  // ----- Tren delantero y ruedas -----
+  var PIEZAS_TREN = [['cazoletas', 'Cazoletas'], ['amortiguadores', 'Amortiguadores'], ['bieletas', 'Bieletas'],
+    ['buje_estab', 'Buje de barra estabilizadora'], ['terminales', 'Terminales de dirección'], ['axiales', 'Axiales de dirección']];
+  var ESTADOS_PIEZA = [['bien', 'Bien'], ['desgaste', 'Desgaste'], ['cambiar', 'Cambiar']];
+  var RUEDAS = [['di', 'Delantera izquierda'], ['dd', 'Delantera derecha'], ['ti', 'Trasera izquierda'], ['td', 'Trasera derecha']];
+  var TAREAS_CON_RUEDAS = ['Balanceo', 'Desmontaje'];
+  function nombrePieza(k) { var r = PIEZAS_TREN.filter(function (p) { return p[0] === k; })[0]; return r ? r[1] : k; }
+  function nombreRueda(k) { var r = RUEDAS.filter(function (p) { return p[0] === k; })[0]; return r ? r[1].toLowerCase() : k; }
+  // Texto corto con el detalle elegido en una tarea (piezas a cambiar, ruedas), para tarjeta, informe y orden.
+  function detalleTarea(t) {
+    var out = [];
+    if (t.nombre === 'Reparación tren delantero' && (t.piezas || []).length) {
+      out.push('Cambiar: ' + PIEZAS_TREN.filter(function (p) { return t.piezas.indexOf(p[0]) !== -1; }).map(function (p) { return p[1].toLowerCase(); }).join(', '));
+    }
+    if (t.nombre === 'Revisión tren delantero' && t.piezasEstado) {
+      ESTADOS_PIEZA.slice(1).reverse().forEach(function (e) {
+        var l = PIEZAS_TREN.filter(function (p) { return t.piezasEstado[p[0]] === e[0]; }).map(function (p) { return p[1].toLowerCase(); });
+        if (l.length) out.push((e[0] === 'cambiar' ? 'Cambiar' : 'Con desgaste') + ': ' + l.join(', '));
+      });
+    }
+    if (TAREAS_CON_RUEDAS.indexOf(t.nombre) !== -1 && (t.ruedas || []).length) {
+      out.push('Ruedas: ' + (t.ruedas.length === 4 ? 'las 4' : RUEDAS.filter(function (r) { return t.ruedas.indexOf(r[0]) !== -1; }).map(function (r) { return r[1].toLowerCase(); }).join(', ')));
+    }
+    return out.join(' · ');
+  }
+  function renderRuedasSvg(t, tIdx) {
+    var sel = t.ruedas || [];
+    function rueda(k, x, y) {
+      return '<g class="rueda-g" data-rueda="' + k + '" data-tarea-idx="' + tIdx + '" role="button" aria-label="' + nombreRueda(k) + '">' +
+        '<rect class="rueda' + (sel.indexOf(k) !== -1 ? ' sel' : '') + '" x="' + x + '" y="' + y + '" width="26" height="52" rx="8"/></g>';
+    }
+    return '<div class="ruedas-wrap"><label>¿Qué ruedas? Toca las ruedas en el dibujo</label>' +
+      '<svg viewBox="0 0 200 270" class="ruedas-svg" aria-label="Auto visto desde arriba">' +
+        '<text x="100" y="12" text-anchor="middle" class="ruedas-txt">ADELANTE</text>' +
+        '<rect x="42" y="22" width="116" height="238" rx="38" class="auto-cuerpo"/>' +
+        '<rect x="58" y="62" width="84" height="40" rx="10" class="auto-vidrio"/>' +
+        '<rect x="62" y="170" width="76" height="30" rx="10" class="auto-vidrio"/>' +
+        rueda('di', 10, 48) + rueda('dd', 164, 48) + rueda('ti', 10, 170) + rueda('td', 164, 170) +
+      '</svg>' +
+      '<button type="button" class="btn-texto" data-ruedas-todas="1" data-tarea-idx="' + tIdx + '">' + (sel.length === 4 ? 'Quitar todas' : 'Seleccionar las 4') + '</button></div>';
+  }
+  function renderPiezasTren(t, tIdx) {
+    if (t.nombre === 'Reparación tren delantero') {
+      var elegidas = t.piezas || [];
+      return '<div class="tarea-diagnostico"><label>¿Qué se va a cambiar? (puedes elegir varias)</label><div class="tareas-chips">' +
+        PIEZAS_TREN.map(function (p) {
+          var on = elegidas.indexOf(p[0]) !== -1;
+          return '<button type="button" class="chip-tarea' + (on ? ' chip-tarea-activo' : '') + '" data-pieza-toggle="' + p[0] + '" data-tarea-idx="' + tIdx + '">' + (on ? '✓ ' : '+ ') + escapeHtml(p[1]) + '</button>';
+        }).join('') + '</div></div>';
+    }
+    if (t.nombre === 'Revisión tren delantero') {
+      var est = t.piezasEstado || {};
+      return '<div class="tarea-diagnostico"><label>Estado de cada pieza</label>' +
+        PIEZAS_TREN.map(function (p) {
+          return '<div class="pieza-fila"><span class="pieza-nombre">' + escapeHtml(p[1]) + '</span><div class="pieza-op">' +
+            ESTADOS_PIEZA.map(function (e) {
+              return '<button type="button" class="pieza-btn pieza-' + e[0] + (est[p[0]] === e[0] ? ' sel' : '') + '" data-pieza-estado="' + p[0] + '" data-valor="' + e[0] + '" data-tarea-idx="' + tIdx + '">' + e[1] + '</button>';
+            }).join('') + '</div></div>';
+        }).join('') + '</div>';
+    }
+    return '';
+  }
   // "Frenos" (a secas) es el nombre antiguo: cuenta como delanteros + traseros.
   function esTareaFrenos(n) { return n === 'Frenos' || n === 'Frenos delanteros' || n === 'Frenos traseros'; }
   function frenosPedidos(tareas) {
@@ -1877,7 +1939,7 @@
 
   function renderTareaItemTaller(t, tIdx) {
     var necesitaDiag = requiereDiagnostico(t.nombre);
-    var faltaDiag = necesitaDiag && !t.diagnostico;
+    var faltaDiag = necesitaDiag && !t.diagnostico && !(t.piezasEstado && Object.keys(t.piezasEstado).length);
     var bloque =
       '<div class="tarea-item">' +
         '<div class="tarea-nombre">' + escapeHtml(t.nombre) + (faltaDiag ? ' <span class="tarea-alerta">⚠ falta diagnóstico</span>' : '') + (t.estado === 'no_realizado' ? '<small class="tarea-motivo">No se pudo: ' + escapeHtml(t.motivo || 'sin motivo') + '</small>' : '') + '</div>' +
@@ -1887,6 +1949,8 @@
           '<button type="button" class="btn-texto" data-eliminar-tarea="1" data-tarea-idx="' + tIdx + '">✕</button>' +
         '</div>' +
       '</div>';
+    bloque += renderPiezasTren(t, tIdx);
+    if (TAREAS_CON_RUEDAS.indexOf(t.nombre) !== -1) bloque += '<div class="tarea-diagnostico">' + renderRuedasSvg(t, tIdx) + '</div>';
     if (necesitaDiag) {
       var fotos = t.fotos || [];
       var miniaturas = fotos.map(function (src, fIdx) {
@@ -1896,7 +1960,7 @@
       bloque += '<div class="tarea-diagnostico">' +
         '<label>Diagnóstico de ' + escapeHtml(t.nombre) + '</label>' +
         '<textarea rows="2" placeholder="Qué se encontró y qué se recomienda..." data-diagnostico="1" data-tarea-idx="' + tIdx + '">' + escapeHtml(t.diagnostico || '') + '</textarea>' +
-        '<label style="margin-top:8px">Fotos de los problemas encontrados (puedes agregar varias; salen en el informe)</label>' +
+        '<label style="margin-top:8px">' + (t.nombre === 'Revisión tren delantero' ? 'Fotos del tren delantero (agrega todas las que necesites; salen en el informe)' : 'Fotos de los problemas encontrados (puedes agregar varias; salen en el informe)') + '</label>' +
         '<div class="fotos-grid">' + miniaturas +
           '<label class="foto-agregar-btn">+ Agregar foto<input type="file" accept="image/*" multiple data-foto-input="1" data-tarea-idx="' + tIdx + '" hidden /></label>' +
         '</div>' +
@@ -2081,6 +2145,38 @@
         });
       };
     });
+    document.querySelectorAll('#taller-tareas-lista [data-pieza-toggle]').forEach(function (b) {
+      b.onclick = function () {
+        var t = tallerEstado.tareas[Number(b.getAttribute('data-tarea-idx'))]; if (!t) return;
+        var k = b.getAttribute('data-pieza-toggle'); t.piezas = t.piezas || [];
+        var i = t.piezas.indexOf(k); if (i >= 0) t.piezas.splice(i, 1); else t.piezas.push(k);
+        guardarEstadoTaller(true);
+      };
+    });
+    document.querySelectorAll('#taller-tareas-lista [data-pieza-estado]').forEach(function (b) {
+      b.onclick = function () {
+        var t = tallerEstado.tareas[Number(b.getAttribute('data-tarea-idx'))]; if (!t) return;
+        t.piezasEstado = t.piezasEstado || {};
+        var k = b.getAttribute('data-pieza-estado'), v = b.getAttribute('data-valor');
+        if (t.piezasEstado[k] === v) delete t.piezasEstado[k]; else t.piezasEstado[k] = v;
+        guardarEstadoTaller(true);
+      };
+    });
+    document.querySelectorAll('#taller-tareas-lista [data-rueda]').forEach(function (g) {
+      g.onclick = function () {
+        var t = tallerEstado.tareas[Number(g.getAttribute('data-tarea-idx'))]; if (!t) return;
+        var k = g.getAttribute('data-rueda'); t.ruedas = t.ruedas || [];
+        var i = t.ruedas.indexOf(k); if (i >= 0) t.ruedas.splice(i, 1); else t.ruedas.push(k);
+        guardarEstadoTaller(true);
+      };
+    });
+    document.querySelectorAll('#taller-tareas-lista [data-ruedas-todas]').forEach(function (b) {
+      b.onclick = function () {
+        var t = tallerEstado.tareas[Number(b.getAttribute('data-tarea-idx'))]; if (!t) return;
+        t.ruedas = (t.ruedas || []).length === 4 ? [] : ['di', 'dd', 'ti', 'td'];
+        guardarEstadoTaller(true);
+      };
+    });
     document.querySelectorAll('#taller-tareas-lista [data-eliminar-foto]').forEach(function (b) {
       b.onclick = function () {
         var t = tallerEstado.tareas[Number(b.getAttribute('data-tarea-idx'))];
@@ -2226,7 +2322,7 @@
     }).join('');
 
     var filasTareas = (b.tareas || []).map(function (t) {
-      var estadoTxt = (t.estado === 'realizado' ? 'Realizado' : (t.estado === 'no_realizado' ? 'No se pudo realizar — ' + (t.motivo || 'sin motivo') : 'Pendiente')) + (t.visibilidad === 'cliente' ? ' · Visible al cliente' : '');
+      var estadoTxt = (t.estado === 'realizado' ? 'Realizado' : (t.estado === 'no_realizado' ? 'No se pudo realizar — ' + (t.motivo || 'sin motivo') : 'Pendiente')) + (detalleTarea(t) && t.nombre !== 'Revisión tren delantero' ? ' · ' + detalleTarea(t) : '') + (t.visibilidad === 'cliente' ? ' · Visible al cliente' : '');
       var diagTxt = '';
       return '<tr><td>' + escapeHtml(t.nombre) + '</td><td colspan="3" style="text-align:left;padding-left:10px;">' + escapeHtml(estadoTxt) + diagTxt + '</td></tr>';
     }).join('');
@@ -2294,6 +2390,15 @@
         '<tr><td><strong>COMBUSTIBLE:</strong> ' + escapeHtml(combustible) + '</td><td><strong>PATENTE:</strong> ' + escapeHtml(v ? v.patente : '') + '</td><td><strong>KILOMETRAJE:</strong> ' + escapeHtml(km) + '</td></tr>' +
       '</table>' +
       (hayFrenos ? '<table><tr><th>FRENOS</th><th>% VIDA ÚTIL</th><th>ESTADO</th></tr>' + filasFrenos + '</table>' : '') +
+      (function () {
+        var rev = (b.tareas || []).filter(function (t) { return t.nombre === 'Revisión tren delantero' && t.piezasEstado && Object.keys(t.piezasEstado).length; })[0];
+        if (!rev) return '';
+        var COL = { bien: '#2F7D32', desgaste: '#B7791F', cambiar: '#B3392A' };
+        return '<table><tr><th>TREN DELANTERO</th><th colspan="3">ESTADO</th></tr>' + PIEZAS_TREN.map(function (p) {
+          var e = rev.piezasEstado[p[0]]; var lab = ESTADOS_PIEZA.filter(function (x) { return x[0] === e; })[0];
+          return '<tr><td>' + escapeHtml(p[1]) + '</td><td colspan="3" style="text-align:left;padding-left:10px;font-weight:700;color:' + (COL[e] || '#555') + '">' + (lab ? lab[1] : 'No revisado') + '</td></tr>';
+        }).join('') + '</table>';
+      })() +
       (filasNeu ? '<table><tr><th>NEUMÁTICOS</th><th>% VIDA ÚTIL</th><th>ESTADO</th></tr>' + filasNeu + '</table>' : '') +
       (hayFrenos ? bloqueFotosHtml([
         { t: 'Disco delantero' + (b.discosDelMm ? ' — ' + b.discosDelMm + ' mm' : ''), f: b.discosDelFoto },
@@ -2364,7 +2469,8 @@
     var filasTareas = tareas.map(function (t) {
       var hecho = t.estado === 'realizado';
       var noPudo = t.estado === 'no_realizado';
-      var diag = noPudo ? '<div class="sub">No se pudo realizar: ' + escapeHtml(t.motivo || 'sin motivo') + '</div>' : (t.diagnostico ? '<div class="sub">' + escapeHtml(t.diagnostico) + '</div>' : '');
+      var det = detalleTarea(t) ? '<div class="sub"><b>' + escapeHtml(detalleTarea(t)) + '</b></div>' : '';
+      var diag = det + (noPudo ? '<div class="sub">No se pudo realizar: ' + escapeHtml(t.motivo || 'sin motivo') + '</div>' : (t.diagnostico ? '<div class="sub">' + escapeHtml(t.diagnostico) + '</div>' : ''));
       return '<tr><td class="chk">' + (hecho ? '☑' : (noPudo ? '☒' : '☐')) + '</td><td>' + escapeHtml(t.nombre) + diag + '</td></tr>';
     }).join('');
 
