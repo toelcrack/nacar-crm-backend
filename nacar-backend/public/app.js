@@ -2359,36 +2359,12 @@
 
     var filasTareas = (b.tareas || []).map(function (t) {
       var estadoTxt = (t.estado === 'realizado' ? 'Realizado' : (t.estado === 'no_realizado' ? 'No se pudo realizar — ' + (t.motivo || 'sin motivo') : 'Pendiente')) + (detalleTarea(t) && t.nombre !== 'Revisión tren delantero' ? ' · ' + detalleTarea(t) : '') + (t.visibilidad === 'cliente' ? ' · Visible al cliente' : '');
-      var diagTxt = '';
+      var diagTxt = t.diagnostico ? '<div style="margin-top:3px;font-weight:400;">' + escapeHtml(t.diagnostico) + '</div>' : '';
       return '<tr><td>' + escapeHtml(t.nombre) + '</td><td colspan="3" style="text-align:left;padding-left:10px;">' + escapeHtml(estadoTxt) + diagTxt + '</td></tr>';
     }).join('');
 
-    var observaciones = [];
-    if (fp.del) {
-      if (b.pastillasDel !== '') observaciones.push('Pastillas de freno delanteras en ' + b.pastillasDel + '% de vida útil restante (' + labelPastillaPct(b.pastillasDel).toLowerCase() + ').' + (b.pastillasDelSensor ? ' Tiene sensor de desgaste.' : '') + (b.pastillasDelReemplazar ? ' Se marcó para reemplazar.' : ''));
-      if (b.discosDelMm) observaciones.push('Discos de freno delanteros: espesor medido ' + b.discosDelMm + ' mm.' + (textoComparacionDisco(b.discosDelMm, b.discosDelMin).texto ? ' ' + textoComparacionDisco(b.discosDelMm, b.discosDelMin).texto : ''));
-      if (b.discosDel !== '') observaciones.push(b.discosDelRectificar
-        ? 'Discos de freno delanteros en ' + b.discosDel + '% — se rectifican (rebarbado) en vez de cambiarlos.'
-        : 'Discos de freno delanteros en ' + b.discosDel + '% de vida útil restante (' + labelPastillaPct(b.discosDel).toLowerCase() + ').');
-    }
-    if (fp.tra) {
-      if (b.discosTraMm) observaciones.push(nombreDiscosTrasero + ': espesor medido ' + b.discosTraMm + ' mm.' + (textoComparacionDisco(b.discosTraMm, b.discosTraMin).texto ? ' ' + textoComparacionDisco(b.discosTraMm, b.discosTraMin).texto : ''));
-      if (b.pastillasTra !== '') observaciones.push(nombreTrasero + ' en ' + b.pastillasTra + '% de vida útil restante (' + labelPastillaPct(b.pastillasTra).toLowerCase() + ').' + (b.pastillasTraSensor ? ' Tiene sensor de desgaste.' : '') + (b.pastillasTraReemplazar ? ' Se marcó para reemplazar.' : ''));
-      if (b.discosTra !== '') observaciones.push(b.discosTraRectificar
-        ? nombreDiscosTrasero + ' en ' + b.discosTra + '% — se rectifican (rebarbado) en vez de cambiarlos.'
-        : nombreDiscosTrasero + ' en ' + b.discosTra + '% de vida útil restante (' + labelPastillaPct(b.discosTra).toLowerCase() + ').');
-    }
-    if (tn) NEUMATICOS_POS.forEach(function (p) {
-      var v = nn[p[0]];
-      if (!(v === '' || v === null || v === undefined)) observaciones.push('Neumático ' + p[1].toLowerCase() + ' en ' + v + '% de vida útil (' + labelPastillaPct(v).toLowerCase() + ').');
-    });
-    (b.tareas || []).forEach(function (t) {
-      // El estado de cada trabajo (y su motivo) ya está en la tabla; aquí solo va el diagnóstico escrito, una vez.
-      if (!t.diagnostico) return;
-      observaciones.push(esTareaFrenos(t.nombre) ? t.diagnostico : (t.nombre + ': ' + t.diagnostico));
-    });
-    if (b.notaEstado) observaciones.push(b.notaEstado);
-    if (!observaciones.length) observaciones.push('Sin observaciones.');
+    // Observaciones = solo las recomendaciones futuras que escribe el mecánico (lo medido ya está en las tablas).
+    var observaciones = b.notaEstado ? String(b.notaEstado).split(/\n+/).filter(function (x) { return x.trim(); }) : [];
     var liObs = observaciones.map(function (o) { return '<li>' + escapeHtml(o) + '</li>'; }).join('');
 
     return '<!doctype html><html><head><meta charset="utf-8"><title>Informe ' + escapeHtml(v ? v.patente : '') + '</title><style>' +
@@ -2446,7 +2422,7 @@
         return bloqueFotosHtml(fs.map(function (src, i) { return { t: 'Foto ' + (i + 1), f: src }; }), 'FOTOS — ' + String(t.nombre || '').toUpperCase());
       }).join('') +
       (filasTareas ? '<table><tr><th>TRABAJOS SOLICITADOS</th><th colspan="3">ESTADO</th></tr>' + filasTareas + '</table>' : '') +
-      '<div class="obs-box"><h3>OBSERVACIONES</h3><ol>' + liObs + '</ol></div>' +
+      (observaciones.length ? '<div class="obs-box"><h3>OBSERVACIONES Y RECOMENDACIONES</h3><ol>' + liObs + '</ol></div>' : '') +
       '<div class="acciones-no-print"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>' +
     '</body></html>';
   }
