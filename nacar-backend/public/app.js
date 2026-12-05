@@ -3811,5 +3811,29 @@
     }, { passive: true });
   })();
 
+  // ---------- Aviso de versión nueva ----------
+  // Si el taller deja la pestaña abierta días, no ve las mejoras. Cada vez que vuelve a la pestaña
+  // (y cada 10 min) se compara el app.js del servidor con el que está cargado; si cambió, sale una
+  // barra "Hay una versión nueva — Actualizar". No recarga sola para no perder lo que se escribe.
+  (function () {
+    var base = null, avisado = false;
+    function firma() {
+      return fetch('/app.js', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (t) { return t ? t.length + ':' + t.slice(-200) : null; }).catch(function () { return null; });
+    }
+    function mostrarBarra() {
+      if (avisado) return; avisado = true;
+      var bar = document.createElement('div');
+      bar.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:10000;background:#1A1310;color:#fff;padding:12px 16px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:15px;max-width:92vw';
+      bar.innerHTML = '<span>Hay una versión nueva del sistema.</span><button type="button" style="background:#D9642E;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-weight:700;font-size:15px;cursor:pointer">Actualizar</button>';
+      bar.querySelector('button').onclick = function () { location.reload(); };
+      document.body.appendChild(bar);
+    }
+    function revisar() { firma().then(function (f) { if (!f) return; if (base === null) base = f; else if (f !== base) mostrarBarra(); }); }
+    revisar();
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) revisar(); });
+    setInterval(revisar, 10 * 60 * 1000);
+  })();
+
   api('/auth/me').then(mostrarApp).catch(mostrarLogin);
 })();
