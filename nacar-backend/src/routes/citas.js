@@ -494,7 +494,7 @@ router.get('/:id', requireAcceso('taller', 'agenda'), async (req, res) => {
               c.pastillas_tra_tipo, c.pastillas_tra_bloqueada, c.discos_del_rectificar, c.discos_tra_rectificar,
               c.pastillas_del_sensor, c.pastillas_del_reemplazar, c.pastillas_tra_sensor, c.pastillas_tra_reemplazar,
               c.estado_general, c.nota_estado, c.tareas,
-              c.discos_del_mm, c.discos_tra_mm, c.discos_del_foto, c.discos_tra_foto, c.foto_tablero,
+              c.discos_del_mm, c.discos_tra_mm, c.discos_del_min, c.discos_tra_min, c.discos_del_foto, c.discos_tra_foto, c.foto_tablero,
               b.nombre AS bahia_nombre,
               v.patente, v.marca, v.modelo, v.anio, v.combustible,
               COALESCE(cl.nombre, v.cliente_nombre) AS cliente_nombre, cl.telefono AS cliente_telefono
@@ -678,8 +678,9 @@ router.patch('/:id/estado-taller', requireAcceso('taller'), async (req, res) => 
          pastillas_tra_sensor = $12, pastillas_tra_reemplazar = $13,
          estado_general = $14, nota_estado = $15, tareas = $16::jsonb,
          discos_del_mm = $17, discos_tra_mm = $18,
+         discos_del_min = $19, discos_tra_min = $20,
          actualizado_en = now()
-       WHERE id = $19 RETURNING id`,
+       WHERE id = $21 RETURNING id`,
       [
         String(body.kilometraje || '').trim() || null,
         body.pastillasDel === '' || body.pastillasDel == null ? null : String(body.pastillasDel),
@@ -699,6 +700,8 @@ router.patch('/:id/estado-taller', requireAcceso('taller'), async (req, res) => 
         JSON.stringify(tareas),
         mmValido(body.discosDelMm),
         mmValido(body.discosTraMm),
+        mmValido(body.discosDelMin),
+        mmValido(body.discosTraMin),
         id,
       ]
     );

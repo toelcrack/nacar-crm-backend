@@ -317,6 +317,9 @@ ALTER TABLE citas ADD COLUMN IF NOT EXISTS respondida_en TIMESTAMPTZ;
 -- como data URL, igual que las de las tareas. foto_tablero: testigos encendidos al ingresar.
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_del_mm TEXT;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_tra_mm TEXT;
+-- Espesor mínimo del disco (mm, el que trae grabado el disco) para compararlo con el medido (5-dic-2026).
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_del_min TEXT;
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_tra_min TEXT;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_del_foto TEXT;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_tra_foto TEXT;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS foto_tablero TEXT;

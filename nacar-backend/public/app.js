@@ -1853,12 +1853,32 @@
           '<input type="file" accept="image/*" data-foto-campo="' + campo + '" style="display:none" /></label>') +
     '</div>';
   }
+  // Compara el espesor medido con el mínimo: devuelve {texto, nivel: ok|justo|bajo|''}.
+  function aNumeroMm(v) { var n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; }
+  function fmtMm(n) { return String(Math.round(n * 100) / 100).replace('.', ','); }
+  function textoComparacionDisco(medido, minimo) {
+    var m = aNumeroMm(medido), mn = aNumeroMm(minimo);
+    if (m === null || mn === null) return { texto: '', nivel: '' };
+    var margen = Math.round((m - mn) * 100) / 100;
+    if (margen <= 0) return { texto: 'Bajo el mínimo (' + fmtMm(m) + ' mm, mínimo ' + fmtMm(mn) + ' mm): hay que cambiarlo.', nivel: 'bajo' };
+    if (margen <= 1) return { texto: 'Casi en el mínimo: quedan ' + fmtMm(margen) + ' mm de margen (mínimo ' + fmtMm(mn) + ' mm).', nivel: 'justo' };
+    return { texto: 'Dentro de lo permitido: ' + fmtMm(margen) + ' mm sobre el mínimo de ' + fmtMm(mn) + ' mm.', nivel: 'ok' };
+  }
+  function actualizarComparacionDisco(lado) {
+    var d = document.getElementById('disco-cmp-' + lado); if (!d) return;
+    var r = lado === 'del' ? textoComparacionDisco(tallerEstado.discosDelMm, tallerEstado.discosDelMin) : textoComparacionDisco(tallerEstado.discosTraMm, tallerEstado.discosTraMin);
+    d.textContent = r.texto; d.className = 'disco-comparacion ' + r.nivel;
+  }
   function renderMedidaDisco(lado) {
     var mm = lado === 'del' ? tallerEstado.discosDelMm : tallerEstado.discosTraMm;
+    var mn = lado === 'del' ? tallerEstado.discosDelMin : tallerEstado.discosTraMin;
     var foto = lado === 'del' ? tallerEstado.discosDelFoto : tallerEstado.discosTraFoto;
     return '<div class="disco-medida">' +
       '<label class="disco-mm-lbl">Espesor medido (mm)' +
         '<input type="text" inputmode="decimal" class="disco-mm" data-mm="' + lado + '" value="' + escapeHtml(mm || '') + '" placeholder="ej. 22,5" /></label>' +
+      '<label class="disco-mm-lbl">Espesor mínimo del disco (mm) <small>(viene grabado en el disco)</small>' +
+        '<input type="text" inputmode="decimal" class="disco-mm" data-mm-min="' + lado + '" value="' + escapeHtml(mn || '') + '" placeholder="ej. 20,0" /></label>' +
+      '<div class="disco-comparacion ' + textoComparacionDisco(mm, mn).nivel + '" id="disco-cmp-' + lado + '">' + escapeHtml(textoComparacionDisco(mm, mn).texto) + '</div>' +
       renderControlFoto(lado === 'del' ? 'discosDel' : 'discosTra', foto, 'Foto del disco') +
     '</div>';
   }
@@ -1987,12 +2007,24 @@
   }
 
   function ligarEventosTaller() {
+    // espesor mínimo de los discos (para comparar con el medido)
+    document.querySelectorAll('#taller-estado-wrap input[data-mm-min]').forEach(function (el) {
+      el.onblur = function () {
+        var txt = el.value.trim().replace(',', '.');
+        el.value = txt;
+        var lado = el.getAttribute('data-mm-min');
+        tallerEstado[lado === 'del' ? 'discosDelMin' : 'discosTraMin'] = txt;
+        actualizarComparacionDisco(lado);
+        guardarEstadoTaller(false);
+      };
+    });
     // mm de espesor de los discos
     document.querySelectorAll('#taller-estado-wrap input[data-mm]').forEach(function (el) {
       el.onblur = function () {
         var mmTxt = el.value.trim().replace(',', '.');
         el.value = mmTxt;
         tallerEstado[el.getAttribute('data-mm') === 'del' ? 'discosDelMm' : 'discosTraMm'] = mmTxt;
+        actualizarComparacionDisco(el.getAttribute('data-mm'));
         guardarEstadoTaller(false);
       };
     });
@@ -2200,6 +2232,8 @@
       discosTra: tallerEstado.discosTra,
       discosDelMm: tallerEstado.discosDelMm,
       discosTraMm: tallerEstado.discosTraMm,
+      discosDelMin: tallerEstado.discosDelMin,
+      discosTraMin: tallerEstado.discosTraMin,
       pastillasTraTipo: tallerEstado.pastillasTraTipo,
       pastillasTraBloqueada: tallerEstado.pastillasTraBloqueada,
       discosDelRectificar: tallerEstado.discosDelRectificar,
@@ -2244,6 +2278,8 @@
         discosTra: c.discos_tra || '',
         discosDelMm: c.discos_del_mm || '',
         discosTraMm: c.discos_tra_mm || '',
+        discosDelMin: c.discos_del_min || '',
+        discosTraMin: c.discos_tra_min || '',
         discosDelFoto: c.discos_del_foto || '',
         discosTraFoto: c.discos_tra_foto || '',
         fotoTablero: c.foto_tablero || '',
@@ -2330,13 +2366,13 @@
     var observaciones = [];
     if (fp.del) {
       if (b.pastillasDel !== '') observaciones.push('Pastillas de freno delanteras en ' + b.pastillasDel + '% de vida útil restante (' + labelPastillaPct(b.pastillasDel).toLowerCase() + ').' + (b.pastillasDelSensor ? ' Tiene sensor de desgaste.' : '') + (b.pastillasDelReemplazar ? ' Se marcó para reemplazar.' : ''));
-      if (b.discosDelMm) observaciones.push('Discos de freno delanteros: espesor medido ' + b.discosDelMm + ' mm.');
+      if (b.discosDelMm) observaciones.push('Discos de freno delanteros: espesor medido ' + b.discosDelMm + ' mm.' + (textoComparacionDisco(b.discosDelMm, b.discosDelMin).texto ? ' ' + textoComparacionDisco(b.discosDelMm, b.discosDelMin).texto : ''));
       if (b.discosDel !== '') observaciones.push(b.discosDelRectificar
         ? 'Discos de freno delanteros en ' + b.discosDel + '% — se rectifican (rebarbado) en vez de cambiarlos.'
         : 'Discos de freno delanteros en ' + b.discosDel + '% de vida útil restante (' + labelPastillaPct(b.discosDel).toLowerCase() + ').');
     }
     if (fp.tra) {
-      if (b.discosTraMm) observaciones.push(nombreDiscosTrasero + ': espesor medido ' + b.discosTraMm + ' mm.');
+      if (b.discosTraMm) observaciones.push(nombreDiscosTrasero + ': espesor medido ' + b.discosTraMm + ' mm.' + (textoComparacionDisco(b.discosTraMm, b.discosTraMin).texto ? ' ' + textoComparacionDisco(b.discosTraMm, b.discosTraMin).texto : ''));
       if (b.pastillasTra !== '') observaciones.push(nombreTrasero + ' en ' + b.pastillasTra + '% de vida útil restante (' + labelPastillaPct(b.pastillasTra).toLowerCase() + ').' + (b.pastillasTraSensor ? ' Tiene sensor de desgaste.' : '') + (b.pastillasTraReemplazar ? ' Se marcó para reemplazar.' : ''));
       if (b.discosTra !== '') observaciones.push(b.discosTraRectificar
         ? nombreDiscosTrasero + ' en ' + b.discosTra + '% — se rectifican (rebarbado) en vez de cambiarlos.'
@@ -2401,8 +2437,8 @@
       })() +
       (filasNeu ? '<table><tr><th>NEUMÁTICOS</th><th>% VIDA ÚTIL</th><th>ESTADO</th></tr>' + filasNeu + '</table>' : '') +
       (hayFrenos ? bloqueFotosHtml([
-        { t: 'Disco delantero' + (b.discosDelMm ? ' — ' + b.discosDelMm + ' mm' : ''), f: b.discosDelFoto },
-        { t: 'Disco trasero' + (b.discosTraMm ? ' — ' + b.discosTraMm + ' mm' : ''), f: b.discosTraFoto },
+        { t: 'Disco delantero' + (b.discosDelMm ? ' — ' + b.discosDelMm + ' mm' + (b.discosDelMin ? ' (mín. ' + b.discosDelMin + ')' : '') : ''), f: b.discosDelFoto },
+        { t: 'Disco trasero' + (b.discosTraMm ? ' — ' + b.discosTraMm + ' mm' + (b.discosTraMin ? ' (mín. ' + b.discosTraMin + ')' : '') : ''), f: b.discosTraFoto },
       ], 'FOTOS DE LOS DISCOS') : '') +
       bloqueFotosHtml([{ t: 'Tablero al ingresar', f: b.fotoTablero }], 'TABLERO') +
       (b.tareas || []).map(function (t) {
@@ -2520,8 +2556,8 @@
       (avisos ? '<div class="caja"><h3>AVISOS Y COMENTARIOS</h3><ul>' + avisos + '</ul></div>' : '') +
       bloqueFotosHtml([
         { t: 'Tablero al ingresar', f: c.foto_tablero },
-        { t: 'Disco delantero' + (c.discos_del_mm ? ' — ' + c.discos_del_mm + ' mm' : ''), f: c.discos_del_foto },
-        { t: 'Disco trasero' + (c.discos_tra_mm ? ' — ' + c.discos_tra_mm + ' mm' : ''), f: c.discos_tra_foto },
+        { t: 'Disco delantero' + (c.discos_del_mm ? ' — ' + c.discos_del_mm + ' mm' + (c.discos_del_min ? ' (mín. ' + c.discos_del_min + ')' : '') : ''), f: c.discos_del_foto },
+        { t: 'Disco trasero' + (c.discos_tra_mm ? ' — ' + c.discos_tra_mm + ' mm' + (c.discos_tra_min ? ' (mín. ' + c.discos_tra_min + ')' : '') : ''), f: c.discos_tra_foto },
       ], 'FOTOS') +
       '<div class="caja"><h3>OBSERVACIONES DEL MECÁNICO</h3>' + lineasEnBlanco + '</div>' +
       '<div class="acciones-no-print"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>' +
