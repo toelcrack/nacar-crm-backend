@@ -27,6 +27,11 @@ if (process.env.CORS_ORIGIN) {
   app.use(cors({ origin: process.env.CORS_ORIGIN, credentials: true }));
 }
 
+// Los datos de la API nunca se guardan en el navegador ni en el celular: lo que se cancela o cambia se ve al tiro.
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' && !req.path.startsWith('/cotizaciones')) res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use('/api/auth', authRoutes);
 app.use('/api/vehiculos', vehiculosRoutes);
 app.use('/api/mantenciones', mantencionesRoutes);
