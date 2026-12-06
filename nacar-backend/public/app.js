@@ -342,6 +342,16 @@
       '. Con gusto te la enviamos. ¿Quieres que además te agendemos una hora?';
   }
   var leadsCache = {};
+  function citaLeadHtml(l) {
+    if (!l.cita_ref) return '';
+    var f = new Date(String(l.cita_fecha).slice(0, 10) + 'T12:00:00');
+    var dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+    var cuando = dias[f.getDay()] + ' ' + f.getDate() + '/' + (f.getMonth() + 1) + ', ' + horaCorta(l.cita_hora) + ' hrs';
+    var estado = l.cita_no_show ? '✗ El cliente no llegó.' : (l.cita_respuesta === 'no' ? '✗ Respondió que NO puede en ese horario.' : (l.cita_confirmada ? '✓ El cliente confirmó su hora.' : 'Sin confirmar todavía.'));
+    return '<div class="lead-cita"><div><strong>Hora agendada:</strong> ' + escapeHtml(cuando) + '</div><div class="lead-det">' + estado + '</div>' +
+      '<div class="lead-acciones"><button class="btn btn-primario" type="button" data-lead-confirmar="' + l.id + '">Confirmar hora por WhatsApp</button>' +
+      '<button class="btn btn-secundario' + (l.cita_confirmada ? ' activo' : '') + '" type="button" data-lead-marcar="' + l.id + '" data-cita="' + l.cita_ref + '" data-valor="' + (l.cita_confirmada ? '0' : '1') + '">' + (l.cita_confirmada ? 'Quitar confirmación' : 'Marcar confirmada') + '</button></div></div>';
+  }
   function cargarLeads() {
     var cont = document.getElementById('leads-lista');
     api('/leads?estado=' + (leadsFiltro === 'todos' ? '' : leadsFiltro)).then(function (lista) {
@@ -362,6 +372,7 @@
           '<div class="lead-det">' + (motorTxt ? 'Motor ' + escapeHtml(motorTxt) + ' · ' : '') + (l.kilometraje ? escapeHtml(l.kilometraje) + ' km' : '') + (l.patente ? (l.kilometraje ? ' · ' : '') + 'Patente ' + escapeHtml(l.patente) : '') + '</div>' +
           (l.mensaje ? '<div class="lead-det">“' + escapeHtml(l.mensaje) + '”</div>' : '') +
           '<div class="lead-det">Tel: ' + escapeHtml(l.telefono) + (l.correo ? ' · ' + escapeHtml(l.correo) : '') + '</div>' + otroDueno +
+          citaLeadHtml(l) +
           '<div class="lead-acciones">' +
             '<a class="btn btn-primario" data-lead-wa="' + l.id + '" target="_blank" rel="noopener" href="https://wa.me/' + numeroWhatsapp(l.telefono) + '?text=' + encodeURIComponent(mensajeWhatsappLead(l)) + '">Escribir por WhatsApp</a>' +
             '<a class="btn btn-secundario" href="tel:+' + numeroWhatsapp(l.telefono) + '">Llamar</a>' +
@@ -388,6 +399,28 @@
       var inp = document.getElementById('buscar');
       inp.value = ver.getAttribute('data-lead-ver');
       inp.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    var conf = ev.target.closest('[data-lead-confirmar]');
+    if (conf) {
+      var lid = conf.getAttribute('data-lead-confirmar'), ld = leadsCache[lid];
+      if (!ld || !ld.cita_ref) return;
+      var ventana = window.open('', '_blank'); // se abre ya, para que el navegador no bloquee el WhatsApp
+      api('/leads/' + lid + '/vincular', { method: 'POST' }).then(function () { return api('/citas/' + ld.cita_ref); }).then(function (c) {
+        if (!c.cliente_nombre) c.cliente_nombre = ld.nombre;
+        var num = numeroWhatsapp(c.cliente_telefono || ld.telefono);
+        var url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(mensajeWhatsappCita(c));
+        if (ventana) ventana.location = url; else window.location = url;
+        cargarLeads();
+      }).catch(function (e) { if (ventana) ventana.close(); avisar(e.message || 'No se pudo preparar el mensaje.', true); });
+      return;
+    }
+    var marc = ev.target.closest('[data-lead-marcar]');
+    if (marc) {
+      var nuevo = marc.getAttribute('data-valor') === '1';
+      api('/citas/' + marc.getAttribute('data-cita') + '/confirmacion', { method: 'PATCH', body: { confirmada: nuevo } })
+        .then(function () { cargarLeads(); if (typeof cargarCalendarioSemana === 'function') cargarCalendarioSemana(); })
+        .catch(function (e) { avisar(e.message || 'No se pudo guardar.', true); });
       return;
     }
     var ag = ev.target.closest('[data-lead-agendar]');
@@ -3206,6 +3239,7 @@
         : Promise.resolve({ bahia_id: bahiaId, patente: patente, fecha: fecha, hora_inicio: horaInicio, hora_fin: horaFin, nota: nota, ingresar_ahora: ingresoDirecto });
 
       var leadParaMarcar = citaLeadId;
+      if (leadParaMarcar) promesaBody = promesaBody.then(function (b) { b.leadId = leadParaMarcar; return b; });
       promesaBody.then(function (body) {
         return api('/citas', { method: 'POST', body: body });
       }).then(function (r) {

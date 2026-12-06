@@ -388,3 +388,6 @@ CREATE TABLE IF NOT EXISTS cotizaciones (
   activo BOOLEAN NOT NULL DEFAULT true
 );
 CREATE INDEX IF NOT EXISTS idx_cotizaciones_marca ON cotizaciones (LOWER(marca));
+
+-- Leads: la cita que se agendó desde el lead (para confirmar la hora desde ahí) (6-dic-2026).
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS cita_id INTEGER REFERENCES citas(id) ON DELETE SET NULL;

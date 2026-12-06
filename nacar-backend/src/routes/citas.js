@@ -207,6 +207,18 @@ router.post('/', requireAcceso('agenda_editar'), async (req, res) => {
       correo = { enviado: false, motivo: 'Error interno preparando el correo.' };
     }
 
+    // Si se agendó desde un lead de la web: queda unido (cliente + auto), el lead apunta a la cita y pasa a "agendado".
+    if (body.leadId) {
+      try {
+        const leadId = Number(body.leadId);
+        await require('./leads').vincularLead(leadId);
+        await pool.query("UPDATE leads SET cita_id = $1, estado = 'agendado', atendido_por = COALESCE($3, atendido_por), atendido_en = now() WHERE id = $2", [r.rows[0].id, leadId, req.usuario ? req.usuario.id : null]);
+      } catch (eLead) {
+        // eslint-disable-next-line no-console
+        console.error('No se pudo unir la cita con el lead:', eLead.message);
+      }
+    }
+
     avisarCita('agendado', r.rows[0].id, req.usuario); // sin esperar: nunca frena el agendamiento
     res.json({ ok: true, id: r.rows[0].id, correo });
   } catch (e) {

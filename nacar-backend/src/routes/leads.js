@@ -121,9 +121,39 @@ router.post('/publico', corsWeb, async (req, res) => {
 // ---- Rutas del equipo ----
 router.use(requireAuth, requireAcceso('leads'));
 
-const SELECT = `SELECT l.*, v.marca AS v_marca, v.modelo AS v_modelo, cv.nombre AS v_cliente,
+// Deja unidos lead, cliente y auto: crea el cliente si faltaba, le pone el teléfono si no tenía y se lo
+// asigna al auto cuando éste no tenía dueño (así la cita y el aviso por WhatsApp leen bien al cliente).
+async function vincularLead(leadId) {
+  const l = (await pool.query('SELECT * FROM leads WHERE id = $1', [leadId])).rows[0];
+  if (!l) return null;
+  let clienteId = l.cliente_id;
+  if (!clienteId) {
+    clienteId = await resolverClienteId({ clienteNombre: l.nombre, clienteCorreo: l.correo, clienteTelefono: l.telefono });
+  }
+  let vehiculoId = l.vehiculo_id;
+  if (!vehiculoId && l.patente) {
+    const v = await pool.query('SELECT id FROM vehiculos WHERE patente = $1', [l.patente]);
+    if (v.rows[0]) vehiculoId = v.rows[0].id;
+  }
+  if (clienteId) {
+    await pool.query("UPDATE clientes SET telefono = $1, actualizado_en = now() WHERE id = $2 AND (telefono IS NULL OR telefono = '')", [l.telefono, clienteId]);
+    if (vehiculoId) await pool.query('UPDATE vehiculos SET cliente_id = $1 WHERE id = $2 AND cliente_id IS NULL', [clienteId, vehiculoId]);
+  }
+  await pool.query('UPDATE leads SET cliente_id = COALESCE(cliente_id, $1), vehiculo_id = COALESCE(vehiculo_id, $2) WHERE id = $3', [clienteId || null, vehiculoId || null, leadId]);
+  return { clienteId, vehiculoId };
+}
+
+const SELECT = `SELECT l.*, ci.c_id AS cita_ref, ci.cita_fecha, ci.cita_hora, ci.cita_confirmada, ci.cita_respuesta, ci.cita_no_show, v.marca AS v_marca, v.modelo AS v_modelo, cv.nombre AS v_cliente,
                        u.nombre AS atendido_por_nombre
                 FROM leads l
+                LEFT JOIN LATERAL (
+                  SELECT c.id AS c_id, c.fecha AS cita_fecha, c.hora_inicio AS cita_hora, c.confirmada_cliente AS cita_confirmada,
+                         c.respuesta_cliente AS cita_respuesta, c.no_show AS cita_no_show
+                  FROM citas c
+                  WHERE c.id = l.cita_id
+                     OR (l.cita_id IS NULL AND l.estado = 'agendado' AND l.vehiculo_id IS NOT NULL AND c.vehiculo_id = l.vehiculo_id AND c.ingresado_en IS NULL)
+                  ORDER BY (c.id = l.cita_id) DESC, c.id DESC LIMIT 1
+                ) ci ON true
                 LEFT JOIN vehiculos v ON v.id = l.vehiculo_id
                 LEFT JOIN clientes cv ON cv.id = v.cliente_id
                 LEFT JOIN usuarios u ON u.id = l.atendido_por`;
@@ -135,7 +165,7 @@ router.get('/', async (req, res) => {
     let where = '';
     const params = [];
     if (['nuevo', 'contactado', 'agendado', 'perdido'].includes(e)) { params.push(e); where = 'WHERE l.estado = $1'; }
-    else if (e === 'abiertos') where = "WHERE l.estado IN ('nuevo','contactado')";
+    else if (e === 'abiertos') where = "WHERE l.estado IN ('nuevo','contactado') OR (l.estado = 'agendado' AND ci.c_id IS NOT NULL AND NOT COALESCE(ci.cita_confirmada, false) AND COALESCE(ci.cita_no_show, false) = false AND ci.cita_fecha >= (now() AT TIME ZONE 'America/Santiago')::date - 1)";
     const r = await pool.query(`${SELECT} ${where} ORDER BY (l.estado = 'nuevo') DESC, l.creado_en DESC LIMIT 300`, params);
     res.json(r.rows);
   } catch (err) {
@@ -146,6 +176,19 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/leads/nuevos -> cantidad de leads sin atender (para la insignia de la pestaña)
+// POST /api/leads/:id/vincular -> deja unidos lead, cliente y auto (lo usa el botón de confirmar la hora).
+router.post('/:id/vincular', requireAuth, requireAcceso('leads'), async (req, res) => {
+  try {
+    const r = await vincularLead(Number(req.params.id));
+    if (!r) return res.status(404).json({ error: 'Lead no encontrado.' });
+    res.json({ ok: true });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(e);
+    res.status(500).json({ error: 'No se pudo unir el cliente.' });
+  }
+});
+
 router.get('/nuevos', async (req, res) => {
   try {
     const r = await pool.query("SELECT COUNT(*)::int AS n FROM leads WHERE estado = 'nuevo'");
@@ -190,4 +233,5 @@ router.delete('/:id', async (req, res) => {
   } catch (e) { res.status(500).json({ error: 'No se pudo borrar el lead.' }); }
 });
 
+router.vincularLead = vincularLead;
 module.exports = router;
