@@ -57,7 +57,10 @@ router.post('/publico', corsWeb, async (req, res) => {
     const b = req.body || {};
     // Campo trampa: las personas no lo ven ni lo llenan; los robots sí. Se responde "ok" sin guardar.
     if (limpiar(b.sitio_web, 100)) return res.json({ ok: true });
-    const nombre = limpiar(b.nombre, 80);
+    const nombre = limpiar(limpiar(b.nombre, 50) + ' ' + limpiar(b.apellido, 50), 100);
+    const apellido = limpiar(b.apellido, 50);
+    const motor = limpiar(b.motor, 30);
+    const combustibleTxt = ['Bencina', 'Diésel', 'Híbrido', 'Eléctrico'].find((c) => c === limpiar(b.combustible, 20)) || '';
     const telefono = limpiar(b.telefono, 30);
     const correo = limpiar(b.correo, 120).toLowerCase();
     const digitos = telefono.replace(/\D/g, '');
@@ -65,10 +68,13 @@ router.post('/publico', corsWeb, async (req, res) => {
     const marca = limpiar(b.marca, 40);
     const modelo = limpiar(b.modelo, 60);
     const anio = limpiar(b.anio, 8);
-    if (!nombre) return res.status(400).json({ error: 'Escribe tu nombre.' });
+    if (!limpiar(b.nombre, 50)) return res.status(400).json({ error: 'Escribe tu nombre.' });
+    if (!apellido) return res.status(400).json({ error: 'Escribe tu apellido.' });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) return res.status(400).json({ error: 'Escribe un correo válido.' });
     if (digitos.length < 8 || digitos.length > 13) return res.status(400).json({ error: 'Escribe un teléfono válido, para poder escribirte por WhatsApp.' });
     if (!marca || !modelo) return res.status(400).json({ error: 'Indica la marca y el modelo de tu auto.' });
+    if (motor.length < 2) return res.status(400).json({ error: 'Indica el motor de tu auto (por ejemplo 1.6).' });
+    if (!combustibleTxt) return res.status(400).json({ error: 'Indica el combustible de tu auto.' });
     if (!/^\d{4}$/.test(anio)) return res.status(400).json({ error: 'Indica el año de tu auto.' });
     if (!/^[A-Z0-9]{5,6}$/.test(patente) || !/[A-Z]/.test(patente) || !/[0-9]/.test(patente)) return res.status(400).json({ error: 'Escribe la patente de tu auto (por ejemplo ABCD12).' });
     if (excede(porIp, ipDe(req), 6, 60 * 60 * 1000) || excede(porTel, digitos, 4, 24 * 60 * 60 * 1000)) {
@@ -87,9 +93,9 @@ router.post('/publico', corsWeb, async (req, res) => {
         if (!v.rows[0].cliente_id && clienteId) await pool.query('UPDATE vehiculos SET cliente_id = $1 WHERE id = $2', [clienteId, vehiculoId]);
       } else {
         const nv = await pool.query(
-          `INSERT INTO vehiculos (patente, marca, modelo, anio, cliente_id) VALUES ($1,$2,$3,$4,$5)
+          `INSERT INTO vehiculos (patente, marca, modelo, anio, combustible, motor, cliente_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
            ON CONFLICT (patente) DO NOTHING RETURNING id`,
-          [patente, marca, modelo, anio, clienteId]
+          [patente, marca, modelo, anio, combustibleTxt === 'Diésel' ? 'diesel' : 'bencina', (motor + (combustibleTxt === 'Híbrido' || combustibleTxt === 'Eléctrico' ? ' ' + combustibleTxt.toLowerCase() : '')).slice(0, 40), clienteId]
         );
         if (nv.rows[0]) { vehiculoId = nv.rows[0].id; vehiculoCreado = true; }
       }
@@ -99,10 +105,10 @@ router.post('/publico', corsWeb, async (req, res) => {
       console.error('Lead: no se pudo crear el cliente/vehículo:', e.message);
     }
     const r = await pool.query(
-      `INSERT INTO leads (nombre, telefono, correo, marca, modelo, anio, kilometraje, patente, mensaje, origen, vehiculo_id, cliente_id, vehiculo_creado)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      `INSERT INTO leads (nombre, telefono, correo, marca, modelo, anio, kilometraje, patente, mensaje, origen, vehiculo_id, cliente_id, vehiculo_creado, motor, combustible)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
       [nombre, telefono, correo, marca, modelo, anio, limpiar(b.kilometraje, 12) || null, patente, limpiar(b.mensaje, 500) || null,
-        limpiar(b.origen, 40) || 'web-cotizador', vehiculoId, clienteId, vehiculoCreado]
+        limpiar(b.origen, 40) || 'web-cotizador', vehiculoId, clienteId, vehiculoCreado, motor, combustibleTxt]
     );
     avisarLead(r.rows[0]); // sin await: el aviso nunca debe demorar ni romper la respuesta
     res.json({ ok: true });

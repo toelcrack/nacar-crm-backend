@@ -171,7 +171,7 @@ async function avisarConfirmacion(citaId, resp) {
 // Aviso de un lead nuevo (solicitud de cotización desde la web).
 async function avisarLead(l) {
   try {
-    const auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ') || 'auto sin indicar';
+    const auto = [l.marca, l.modelo, l.anio, l.motor].filter(Boolean).join(' ') || 'auto sin indicar';
     await avisar('lead', {
       titulo: 'Nuevo lead: ' + l.nombre,
       cuerpo: 'Quiere cotizar ' + auto + (l.kilometraje ? ' (' + l.kilometraje + ' km)' : '') + '. Tel: ' + l.telefono + '.',

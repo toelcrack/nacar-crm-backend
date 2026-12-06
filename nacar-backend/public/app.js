@@ -162,6 +162,7 @@
     document.getElementById('btn-leads').hidden = !tieneAcceso('leads');
     iniciarBadgeLeads();
     document.getElementById('btn-equipo').hidden = usuario.rol !== 'admin';
+    document.getElementById('btn-cotizaciones').hidden = usuario.rol !== 'admin';
     document.getElementById('btn-estadisticas').hidden = usuario.rol !== 'admin';
     document.getElementById('btn-configuracion').hidden = usuario.rol !== 'admin';
     cargarListasConfig().catch(function () {}); // si falla, los selects igual permiten "+ Agregar nueva..."
@@ -185,7 +186,7 @@
   }
 
   // ---------- Navegación por pestañas (páginas separadas) ----------
-  var VISTAS = ['resumen', 'vehiculos', 'agenda', 'leads', 'taller', 'simulador', 'equipo', 'estadisticas', 'configuracion'];
+  var VISTAS = ['resumen', 'vehiculos', 'agenda', 'leads', 'cotizaciones', 'taller', 'simulador', 'equipo', 'estadisticas', 'configuracion'];
   function mostrarVista(nombre) {
     VISTAS.forEach(function (v) {
       var sec = document.getElementById('vista-' + v);
@@ -199,6 +200,7 @@
     if (nombre === 'resumen') cargarResumen();
     if (nombre === 'vehiculos') cargarVehiculos();
     if (nombre === 'leads') cargarLeads();
+    if (nombre === 'cotizaciones') cargarCotizaciones();
     if (nombre === 'taller') { histCache = {}; cargarBahias(); }
     if (nombre === 'agenda') cargarCalendarioSemana();
     if (nombre === 'simulador') { document.getElementById('sim-patente').focus(); }
@@ -219,6 +221,95 @@
   document.getElementById('btn-agenda').onclick = function () { mostrarVista('agenda'); };
   document.getElementById('btn-simulador').onclick = function () { mostrarVista('simulador'); };
   document.getElementById('btn-leads').onclick = function () { mostrarVista('leads'); };
+  document.getElementById('btn-cotizaciones').onclick = function () { mostrarVista('cotizaciones'); };
+
+  // ---------- Cotizaciones de la web (solo administradores) ----------
+  var cotEditando = null;   // id que se está editando (null = nueva)
+  var cotFoto = null;       // data URL de la foto nueva elegida
+  var cotQuitarFoto = false;
+  function pesos(n) { return '$' + Number(n).toLocaleString('es-CL'); }
+  function redimensionarFoto(file, cb) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var max = 900, k = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        cb(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = function () { avisar('No se pudo leer esa imagen.', true); };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  }
+  function pintarPrevFoto(src) {
+    var el = document.getElementById('cot-foto-prev');
+    el.innerHTML = src ? '<img src="' + src + '" alt="" style="max-width:220px;max-height:140px;border-radius:10px;border:1px solid rgba(26,19,16,0.15)" /> <button class="btn-texto" type="button" id="cot-quitar-foto">Quitar foto</button>' : '';
+    var q = document.getElementById('cot-quitar-foto');
+    if (q) q.onclick = function () { cotFoto = null; cotQuitarFoto = true; document.getElementById('cot-foto').value = ''; pintarPrevFoto(''); };
+  }
+  function limpiarFormCot() {
+    cotEditando = null; cotFoto = null; cotQuitarFoto = false;
+    ['cot-marca', 'cot-modelo', 'cot-motor', 'cot-desde', 'cot-hasta', 'cot-titulo', 'cot-precio', 'cot-trabajos'].forEach(function (id) { document.getElementById(id).value = ''; });
+    document.getElementById('cot-comb').value = ''; document.getElementById('cot-foto').value = ''; document.getElementById('cot-activo').checked = true;
+    document.getElementById('cot-form-titulo').textContent = 'Nueva cotización';
+    document.getElementById('cot-cancelar').hidden = true; pintarPrevFoto('');
+  }
+  function cargarCotizaciones() {
+    document.getElementById('cot-marcas').innerHTML = marcasCache.map(function (m) { return '<option value="' + escapeHtml(m.nombre) + '"></option>'; }).join('');
+    var cont = document.getElementById('cot-lista');
+    api('/cotizaciones').then(function (lista) {
+      if (!lista.length) { cont.innerHTML = '<p class="sin-mant">Aún no hay cotizaciones. Agrega la primera arriba.</p>'; return; }
+      cont.innerHTML = '<table class="usuarios"><thead><tr><th>Auto</th><th>Años / motor</th><th>Cotización</th><th>Precio</th><th></th></tr></thead><tbody>' + lista.map(function (c) {
+        var anios = (c.anio_desde || c.anio_hasta) ? ((c.anio_desde || '…') + '–' + (c.anio_hasta || '…')) : 'Todos los años';
+        return '<tr' + (c.activo ? '' : ' style="opacity:.5"') + '><td><strong>' + escapeHtml(c.marca) + ' ' + escapeHtml(c.modelo) + '</strong>' + (c.tiene_foto ? ' 📷' : '') + '</td>' +
+          '<td>' + anios + (c.motor ? ' · ' + escapeHtml(c.motor) : '') + (c.combustible ? ' · ' + escapeHtml(c.combustible) : '') + '</td>' +
+          '<td>' + escapeHtml(c.titulo) + (c.activo ? '' : ' <span class="badge-inactivo">Oculta</span>') + '</td>' +
+          '<td>' + pesos(c.precio) + '</td>' +
+          '<td><button class="btn-texto" data-cot-edit="' + c.id + '">Editar</button><button class="btn-texto" data-cot-del="' + c.id + '">Borrar</button></td></tr>';
+      }).join('') + '</tbody></table>';
+    }).catch(function (e) { cont.innerHTML = '<p class="sin-mant">' + escapeHtml(e.message || 'No se pudieron cargar.') + '</p>'; });
+  }
+  document.getElementById('cot-foto').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    redimensionarFoto(f, function (data) { cotFoto = data; cotQuitarFoto = false; pintarPrevFoto(data); });
+  });
+  document.getElementById('cot-cancelar').onclick = limpiarFormCot;
+  document.getElementById('cot-guardar').onclick = function () {
+    var body = {
+      marca: document.getElementById('cot-marca').value, modelo: document.getElementById('cot-modelo').value,
+      motor: document.getElementById('cot-motor').value, anio_desde: document.getElementById('cot-desde').value, anio_hasta: document.getElementById('cot-hasta').value,
+      combustible: document.getElementById('cot-comb').value, titulo: document.getElementById('cot-titulo').value, precio: document.getElementById('cot-precio').value,
+      trabajos: document.getElementById('cot-trabajos').value, activo: document.getElementById('cot-activo').checked,
+      foto: cotFoto, quitar_foto: cotQuitarFoto,
+    };
+    var req = cotEditando ? api('/cotizaciones/' + cotEditando, { method: 'PUT', body: body }) : api('/cotizaciones', { method: 'POST', body: body });
+    req.then(function () { avisar('Cotización guardada. Ya se muestra en la web.'); limpiarFormCot(); cargarCotizaciones(); })
+      .catch(function (e) { avisar(e.message || 'No se pudo guardar.', true); });
+  };
+  document.getElementById('cot-lista').addEventListener('click', function (ev) {
+    var ed = ev.target.closest('[data-cot-edit]'), del = ev.target.closest('[data-cot-del]');
+    if (ed) {
+      api('/cotizaciones/' + ed.getAttribute('data-cot-edit')).then(function (c) {
+        cotEditando = c.id; cotFoto = null; cotQuitarFoto = false;
+        document.getElementById('cot-marca').value = c.marca || ''; document.getElementById('cot-modelo').value = c.modelo || '';
+        document.getElementById('cot-motor').value = c.motor || ''; document.getElementById('cot-desde').value = c.anio_desde || ''; document.getElementById('cot-hasta').value = c.anio_hasta || '';
+        document.getElementById('cot-comb').value = c.combustible || ''; document.getElementById('cot-titulo').value = c.titulo || '';
+        document.getElementById('cot-precio').value = c.precio || ''; document.getElementById('cot-trabajos').value = c.trabajos || '';
+        document.getElementById('cot-activo').checked = !!c.activo;
+        document.getElementById('cot-form-titulo').textContent = 'Editando cotización';
+        document.getElementById('cot-cancelar').hidden = false; pintarPrevFoto(c.foto || '');
+        document.getElementById('cot-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }).catch(function (e) { avisar(e.message || 'No se pudo cargar.', true); });
+    } else if (del) {
+      if (!confirm('¿Borrar esta cotización? Dejará de aparecer en la web.')) return;
+      api('/cotizaciones/' + del.getAttribute('data-cot-del'), { method: 'DELETE' }).then(function () { avisar('Cotización borrada.'); cargarCotizaciones(); })
+        .catch(function (e) { avisar(e.message || 'No se pudo borrar.', true); });
+    }
+  });
 
   // ---------- Leads: solicitudes de cotización que llegan desde la web ----------
   var leadsFiltro = 'abiertos';
@@ -257,6 +348,7 @@
       if (!lista.length) { cont.innerHTML = '<p class="sin-mant">' + (leadsFiltro === 'abiertos' ? 'No hay leads por atender.' : 'No hay leads en esta lista.') + '</p>'; return; }
       cont.innerHTML = lista.map(function (l) {
         var auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ') || 'Auto sin indicar';
+        var motorTxt = [l.motor, l.combustible].filter(Boolean).join(' · ');
         var ya = l.vehiculo_id ? '<span class="lead-etiqueta">' + (l.vehiculo_creado ? 'Ingresado al CRM' : 'Auto ya registrado') + '</span>' : '';
         var otroDueno = l.vehiculo_id && !l.vehiculo_creado && l.v_cliente && String(l.v_cliente).trim().toLowerCase() !== String(l.nombre).trim().toLowerCase()
           ? '<div class="lead-det">Ojo: esa patente ya estaba registrada a nombre de ' + escapeHtml(l.v_cliente) + '.</div>' : '';
@@ -264,7 +356,7 @@
         return '<div class="lead-card ' + (l.estado === 'nuevo' ? 'nuevo' : '') + '" data-id="' + l.id + '">' +
           '<div class="lead-cab"><span class="lead-nombre">' + escapeHtml(l.nombre) + ya + '</span><span class="lead-cuando">' + hace(l.creado_en) + (l.atendido_por_nombre ? ' · ' + escapeHtml(l.atendido_por_nombre) : '') + '</span></div>' +
           '<div class="lead-auto">' + escapeHtml(auto) + '</div>' +
-          '<div class="lead-det">' + (l.kilometraje ? escapeHtml(l.kilometraje) + ' km' : '') + (l.patente ? (l.kilometraje ? ' · ' : '') + 'Patente ' + escapeHtml(l.patente) : '') + '</div>' +
+          '<div class="lead-det">' + (motorTxt ? 'Motor ' + escapeHtml(motorTxt) + ' · ' : '') + (l.kilometraje ? escapeHtml(l.kilometraje) + ' km' : '') + (l.patente ? (l.kilometraje ? ' · ' : '') + 'Patente ' + escapeHtml(l.patente) : '') + '</div>' +
           (l.mensaje ? '<div class="lead-det">“' + escapeHtml(l.mensaje) + '”</div>' : '') +
           '<div class="lead-det">Tel: ' + escapeHtml(l.telefono) + (l.correo ? ' · ' + escapeHtml(l.correo) : '') + '</div>' + otroDueno +
           '<div class="lead-acciones">' +

@@ -364,3 +364,27 @@ WITH ins AS (
 )
 UPDATE usuarios SET acceso_leads = true
 WHERE rol <> 'admin' AND nombre ILIKE 'andy%' AND EXISTS (SELECT 1 FROM ins);
+
+-- Leads: motor y combustible del auto (6-dic-2026).
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS motor TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS combustible TEXT;
+-- Cotizaciones por marca/modelo (6-dic-2026): el administrador las carga en el CRM y la página Cotizador de la web
+-- las muestra al instante cuando alguien indica un auto que coincide. anio_desde/anio_hasta/motor/combustible
+-- vacíos = "cualquiera". foto: imagen en base64 (data URL), ya reducida desde el CRM.
+CREATE TABLE IF NOT EXISTS cotizaciones (
+  id SERIAL PRIMARY KEY,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  marca TEXT NOT NULL,
+  modelo TEXT NOT NULL,
+  anio_desde INTEGER,
+  anio_hasta INTEGER,
+  motor TEXT,
+  combustible TEXT,
+  titulo TEXT NOT NULL,
+  trabajos TEXT,
+  precio INTEGER NOT NULL CHECK (precio >= 0),
+  foto TEXT,
+  activo BOOLEAN NOT NULL DEFAULT true
+);
+CREATE INDEX IF NOT EXISTS idx_cotizaciones_marca ON cotizaciones (LOWER(marca));

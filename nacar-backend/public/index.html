@@ -98,6 +98,7 @@
   .lead-acciones a.btn-secundario{color:#D9642E;border-color:rgba(217,100,46,0.5);}
   .lead-acciones select,.lead-nota{font-family:inherit;font-size:14px;padding:9px 10px;border-radius:10px;border:1px solid rgba(26,19,16,0.2);}
   .lead-nota{width:100%;box-sizing:border-box;margin-top:10px;}
+  #cot-foto{max-width:100%;box-sizing:border-box;}
   .tabs-nav{display:flex;gap:4px;padding:0 clamp(16px,4vw,48px);border-bottom:1px solid rgba(26,19,16,0.1);
     overflow-x:auto;background:rgba(26,19,16,0.03);}
   .tab-btn{background:none;border:none;color:var(--gray-2);font-family:'Inter',sans-serif;font-weight:600;
@@ -678,6 +679,7 @@
     <button class="tab-btn" id="btn-taller" type="button">Taller</button>
     <button class="tab-btn" id="btn-simulador" type="button">Simulador</button>
     <button class="tab-btn" id="btn-equipo" type="button" hidden>Gestionar equipo</button>
+    <button class="tab-btn" id="btn-cotizaciones" type="button" hidden>Cotizaciones</button>
     <button class="tab-btn" id="btn-estadisticas" type="button" hidden>Estadísticas</button>
     <button class="tab-btn" id="btn-configuracion" type="button" hidden>Configuración</button>
   </nav>
@@ -812,6 +814,38 @@
         <button type="button" class="chip-filtro" data-f="todos">Todos</button>
       </div>
       <div id="leads-lista"><p class="sin-mant">Cargando…</p></div>
+    </section>
+
+    <section id="vista-cotizaciones" class="vista" hidden>
+      <h2 class="vista-titulo">Cotizaciones de la web</h2>
+      <p class="lead">Aquí cargas el valor de la mantención de un auto en específico. Cuando alguien lo cotiza en la web, el precio y el botón para agendar por WhatsApp le salen al instante.</p>
+      <div class="panel" id="cot-form">
+        <h3 id="cot-form-titulo">Nueva cotización</h3>
+        <div class="grid-3">
+          <div class="campo"><label for="cot-marca">Marca</label><input id="cot-marca" type="text" list="cot-marcas" autocomplete="off" placeholder="Toyota" /><datalist id="cot-marcas"></datalist></div>
+          <div class="campo"><label for="cot-modelo">Modelo</label><input id="cot-modelo" type="text" autocomplete="off" placeholder="Corolla" /></div>
+          <div class="campo"><label for="cot-motor">Motor (opcional)</label><input id="cot-motor" type="text" autocomplete="off" placeholder="1.8" /></div>
+        </div>
+        <div class="grid-3">
+          <div class="campo"><label for="cot-desde">Año desde (opcional)</label><input id="cot-desde" type="text" inputmode="numeric" placeholder="2014" /></div>
+          <div class="campo"><label for="cot-hasta">Año hasta (opcional)</label><input id="cot-hasta" type="text" inputmode="numeric" placeholder="2020" /></div>
+          <div class="campo"><label for="cot-comb">Combustible (opcional)</label>
+            <select id="cot-comb"><option value="">Cualquiera</option><option>Bencina</option><option>Diésel</option><option>Híbrido</option><option>Eléctrico</option></select></div>
+        </div>
+        <div class="grid-3">
+          <div class="campo"><label for="cot-titulo">Título</label><input id="cot-titulo" type="text" autocomplete="off" placeholder="Mantención 60.000 km" /></div>
+          <div class="campo"><label for="cot-precio">Precio ($)</label><input id="cot-precio" type="text" inputmode="numeric" placeholder="189990" /></div>
+          <div class="campo"><label for="cot-foto">Foto del auto (opcional)</label><input id="cot-foto" type="file" accept="image/*" /></div>
+        </div>
+        <div class="campo"><label for="cot-trabajos">Qué incluye (una línea por trabajo)</label><textarea id="cot-trabajos" rows="4" style="width:100%;font-family:inherit;font-size:16px;" placeholder="Aceite y filtro&#10;Filtro de aire&#10;Revisión de frenos"></textarea></div>
+        <div id="cot-foto-prev" style="margin:8px 0"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-primario" id="cot-guardar" type="button">Guardar cotización</button>
+          <button class="btn btn-secundario" id="cot-cancelar" type="button" hidden>Cancelar edición</button>
+          <label style="font-size:14px"><input type="checkbox" id="cot-activo" checked /> Visible en la web</label>
+        </div>
+      </div>
+      <div id="cot-lista"><p class="sin-mant">Cargando…</p></div>
     </section>
 
     <section id="vista-estadisticas" class="vista" hidden>
