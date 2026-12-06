@@ -3094,6 +3094,7 @@
   }
 
   document.getElementById('cita-cerrar').onclick = cerrarModalCita;
+  document.getElementById('cita-x').onclick = cerrarModalCita;
   document.getElementById('modal-cita').addEventListener('click', function (e) {
     if (e.target === this) cerrarModalCita();
   });

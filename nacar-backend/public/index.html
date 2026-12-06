@@ -98,6 +98,9 @@
   .lead-acciones a.btn-secundario{color:#D9642E;border-color:rgba(217,100,46,0.5);}
   .lead-acciones select,.lead-nota{font-family:inherit;font-size:14px;padding:9px 10px;border-radius:10px;border:1px solid rgba(26,19,16,0.2);}
   .lead-nota{width:100%;box-sizing:border-box;margin-top:10px;}
+  .modal-cab-fija{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-4px -4px 10px;padding:8px 4px;background:inherit;background-color:#fff;}
+  .modal-cab-fija h3{margin:0;}
+  .modal-x{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(26,19,16,0.2);background:#fff;font-size:20px;line-height:1;cursor:pointer;color:#1a1310;}
   .lead-cita{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(40,160,90,0.10);border:1px solid rgba(40,160,90,0.30);}
   .lead-cita .lead-acciones{margin-top:8px;}
   #cot-foto{max-width:100%;box-sizing:border-box;}
@@ -882,7 +885,7 @@
 
 <div id="modal-cita" class="modal-fondo" hidden>
   <div class="modal-caja">
-    <h3 id="modal-cita-titulo">Nueva cita</h3>
+    <div class="modal-cab-fija"><h3 id="modal-cita-titulo">Nueva cita</h3><button type="button" class="modal-x" id="cita-x" aria-label="Cerrar">✕</button></div>
     <input type="hidden" id="cita-id" />
     <input type="hidden" id="cita-bahia-id" />
     <div class="campo" id="cita-campo-bahia"><label for="cita-bahia-nombre">Bahía</label>
