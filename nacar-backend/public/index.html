@@ -81,6 +81,23 @@
   .panel{background:var(--glass-bg);border:1px solid rgba(26,19,16,0.08);border-radius:16px;padding:20px;
     margin-bottom:20px;backdrop-filter:blur(6px);}
   .panel h3{font-family:'Oswald',sans-serif;font-weight:500;font-size:16px;margin:0 0 14px;color:var(--white);}
+  .leads-badge{display:inline-block;min-width:18px;padding:0 6px;margin-left:4px;border-radius:9px;background:#D9642E;color:#fff;font-size:12px;font-weight:700;line-height:18px;text-align:center;}
+  .leads-filtros{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px;}
+  .chip-filtro{border:1px solid rgba(217,100,46,0.4);background:#fff;color:#D9642E;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .chip-filtro.activo{background:#D9642E;color:#fff;}
+  .lead-card{background:#fff;border:1px solid rgba(26,19,16,0.12);border-radius:14px;padding:14px 16px;margin-bottom:12px;}
+  .lead-card.nuevo{border-color:#D9642E;box-shadow:0 0 0 2px rgba(217,100,46,0.15);}
+  .lead-cab{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap;}
+  .lead-nombre{font-size:17px;font-weight:700;}
+  .lead-cuando{font-size:12px;color:var(--gray-3);}
+  .lead-auto{margin:6px 0 2px;font-size:15px;font-weight:600;}
+  .lead-det{font-size:13px;color:var(--gray-3);margin:2px 0;}
+  .lead-etiqueta{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;margin-left:6px;background:rgba(217,100,46,0.12);color:#D9642E;}
+  .lead-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;}
+  .lead-acciones .btn{padding:12px 16px;display:inline-block;text-decoration:none;text-align:center;}
+  .lead-acciones a.btn-secundario{color:#D9642E;border-color:rgba(217,100,46,0.5);}
+  .lead-acciones select,.lead-nota{font-family:inherit;font-size:14px;padding:9px 10px;border-radius:10px;border:1px solid rgba(26,19,16,0.2);}
+  .lead-nota{width:100%;box-sizing:border-box;margin-top:10px;}
   .tabs-nav{display:flex;gap:4px;padding:0 clamp(16px,4vw,48px);border-bottom:1px solid rgba(26,19,16,0.1);
     overflow-x:auto;background:rgba(26,19,16,0.03);}
   .tab-btn{background:none;border:none;color:var(--gray-2);font-family:'Inter',sans-serif;font-weight:600;
@@ -657,6 +674,7 @@
     <button class="tab-btn" id="btn-resumen" type="button" hidden>Resumen</button>
     <button class="tab-btn activo" id="btn-vehiculos" type="button">Vehículos</button>
     <button class="tab-btn" id="btn-agenda" type="button">Agenda</button>
+    <button class="tab-btn" id="btn-leads" type="button" hidden>Leads <span class="leads-badge" id="leads-badge" hidden>0</span></button>
     <button class="tab-btn" id="btn-taller" type="button">Taller</button>
     <button class="tab-btn" id="btn-simulador" type="button">Simulador</button>
     <button class="tab-btn" id="btn-equipo" type="button" hidden>Gestionar equipo</button>
@@ -782,6 +800,18 @@
       <div class="acciones-form">
         <button class="btn btn-primario" id="btn-crear-usuario" type="button">Crear cuenta</button>
       </div>
+    </section>
+
+    <section id="vista-leads" class="vista" hidden>
+      <h2 class="vista-titulo">Leads de la web</h2>
+      <p class="lead">Solicitudes de cotización que llegan desde la página Cotizador. Escribe al cliente por WhatsApp con un toque: el mensaje sale armado con los datos de su auto.</p>
+      <div class="leads-filtros" id="leads-filtros">
+        <button type="button" class="chip-filtro activo" data-f="abiertos">Por atender</button>
+        <button type="button" class="chip-filtro" data-f="agendado">Agendados</button>
+        <button type="button" class="chip-filtro" data-f="perdido">Perdidos</button>
+        <button type="button" class="chip-filtro" data-f="todos">Todos</button>
+      </div>
+      <div id="leads-lista"><p class="sin-mant">Cargando…</p></div>
     </section>
 
     <section id="vista-estadisticas" class="vista" hidden>

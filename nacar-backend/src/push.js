@@ -11,6 +11,7 @@ const EVENTOS = {
   listo: 'Terminó un auto (listo para entregar)',
   entregado: 'Entregó un auto',
   confirmacion: 'El cliente respondió la confirmación',
+  lead: 'Llega una solicitud de cotización desde la web',
 };
 
 let llaves = null;
@@ -166,4 +167,19 @@ async function avisarConfirmacion(citaId, resp) {
   }
 }
 
-module.exports = { motivoCorto, avisar, avisarCita, avisarConfirmacion, clavePublica, EVENTOS };
+// Aviso de un lead nuevo (solicitud de cotización desde la web).
+async function avisarLead(l) {
+  try {
+    const auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ') || 'auto sin indicar';
+    await avisar('lead', {
+      titulo: 'Nuevo lead: ' + l.nombre,
+      cuerpo: 'Quiere cotizar ' + auto + (l.kilometraje ? ' (' + l.kilometraje + ' km)' : '') + '. Tel: ' + l.telefono + '.',
+      url: '/#leads', tag: String(l.id),
+    }, null);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('Error armando el aviso de lead:', e.message);
+  }
+}
+
+module.exports = { avisarLead, motivoCorto, avisar, avisarCita, avisarConfirmacion, clavePublica, EVENTOS };

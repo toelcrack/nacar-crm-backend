@@ -16,6 +16,7 @@ const bahiasRoutes = require('./routes/bahias');
 const citasRoutes = require('./routes/citas');
 const clientesRoutes = require('./routes/clientes');
 const confirmarRoutes = require('./routes/confirmar');
+const leadsRoutes = require('./routes/leads');
 
 const app = express();
 
@@ -36,6 +37,7 @@ app.use('/api/configuracion', configuracionRoutes);
 app.use('/api/bahias', bahiasRoutes);
 app.use('/api/citas', citasRoutes);
 app.use('/api/clientes', clientesRoutes);
+app.use('/api/leads', leadsRoutes);
 
 app.use('/c', confirmarRoutes);
 

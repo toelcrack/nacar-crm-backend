@@ -159,6 +159,8 @@
     cargarPendientesMant();
     document.getElementById('btn-taller').hidden = !tieneAcceso('taller');
     document.getElementById('btn-agenda').hidden = !tieneAcceso('agenda');
+    document.getElementById('btn-leads').hidden = !(usuario.rol === 'admin' || puedeEditarAgenda());
+    iniciarBadgeLeads();
     document.getElementById('btn-equipo').hidden = usuario.rol !== 'admin';
     document.getElementById('btn-estadisticas').hidden = usuario.rol !== 'admin';
     document.getElementById('btn-configuracion').hidden = usuario.rol !== 'admin';
@@ -183,7 +185,7 @@
   }
 
   // ---------- Navegación por pestañas (páginas separadas) ----------
-  var VISTAS = ['resumen', 'vehiculos', 'agenda', 'taller', 'simulador', 'equipo', 'estadisticas', 'configuracion'];
+  var VISTAS = ['resumen', 'vehiculos', 'agenda', 'leads', 'taller', 'simulador', 'equipo', 'estadisticas', 'configuracion'];
   function mostrarVista(nombre) {
     VISTAS.forEach(function (v) {
       var sec = document.getElementById('vista-' + v);
@@ -196,6 +198,7 @@
     // nueva directo en el calendario) no aparecía hasta buscarlo a mano o recargar la página.
     if (nombre === 'resumen') cargarResumen();
     if (nombre === 'vehiculos') cargarVehiculos();
+    if (nombre === 'leads') cargarLeads();
     if (nombre === 'taller') { histCache = {}; cargarBahias(); }
     if (nombre === 'agenda') cargarCalendarioSemana();
     if (nombre === 'simulador') { document.getElementById('sim-patente').focus(); }
@@ -215,6 +218,91 @@
   document.getElementById('btn-taller').onclick = function () { mostrarVista('taller'); };
   document.getElementById('btn-agenda').onclick = function () { mostrarVista('agenda'); };
   document.getElementById('btn-simulador').onclick = function () { mostrarVista('simulador'); };
+  document.getElementById('btn-leads').onclick = function () { mostrarVista('leads'); };
+
+  // ---------- Leads: solicitudes de cotización que llegan desde la web ----------
+  var leadsFiltro = 'abiertos';
+  var leadsTimer = null;
+  function iniciarBadgeLeads() {
+    actualizarBadgeLeads();
+    if (leadsTimer) clearInterval(leadsTimer);
+    leadsTimer = setInterval(function () { if (usuarioActual) actualizarBadgeLeads(); }, 90000);
+  }
+  function actualizarBadgeLeads() {
+    var btn = document.getElementById('btn-leads');
+    if (!btn || btn.hidden) return;
+    api('/leads/nuevos').then(function (r) {
+      var b = document.getElementById('leads-badge');
+      b.textContent = r.n; b.hidden = !r.n;
+    }).catch(function () {});
+  }
+  function hace(iso) {
+    var min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (min < 1) return 'recién';
+    if (min < 60) return 'hace ' + min + ' min';
+    if (min < 1440) return 'hace ' + Math.round(min / 60) + ' h';
+    return 'hace ' + Math.round(min / 1440) + ' d';
+  }
+  function mensajeWhatsappLead(l) {
+    var primer = String(l.nombre || '').split(' ')[0];
+    var auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ');
+    return 'Hola ' + primer + ', te escribimos de Nacar Automotriz. Recibimos tu solicitud de cotización' +
+      (auto ? ' para tu ' + auto : '') + (l.kilometraje ? ' (' + l.kilometraje + ' km)' : '') +
+      '. Con gusto te la enviamos. ¿Quieres que además te agendemos una hora?';
+  }
+  function cargarLeads() {
+    var cont = document.getElementById('leads-lista');
+    api('/leads?estado=' + (leadsFiltro === 'todos' ? '' : leadsFiltro)).then(function (lista) {
+      actualizarBadgeLeads();
+      if (!lista.length) { cont.innerHTML = '<p class="sin-mant">' + (leadsFiltro === 'abiertos' ? 'No hay leads por atender.' : 'No hay leads en esta lista.') + '</p>'; return; }
+      cont.innerHTML = lista.map(function (l) {
+        var auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ') || 'Auto sin indicar';
+        var ya = l.vehiculo_id ? '<span class="lead-etiqueta">Ya es cliente</span>' : '';
+        var estados = [['nuevo', 'Nuevo'], ['contactado', 'Contactado'], ['agendado', 'Agendado'], ['perdido', 'Perdido']];
+        return '<div class="lead-card ' + (l.estado === 'nuevo' ? 'nuevo' : '') + '" data-id="' + l.id + '">' +
+          '<div class="lead-cab"><span class="lead-nombre">' + escapeHtml(l.nombre) + ya + '</span><span class="lead-cuando">' + hace(l.creado_en) + (l.atendido_por_nombre ? ' · ' + escapeHtml(l.atendido_por_nombre) : '') + '</span></div>' +
+          '<div class="lead-auto">' + escapeHtml(auto) + '</div>' +
+          '<div class="lead-det">' + (l.kilometraje ? escapeHtml(l.kilometraje) + ' km' : '') + (l.patente ? (l.kilometraje ? ' · ' : '') + 'Patente ' + escapeHtml(l.patente) : '') + '</div>' +
+          (l.mensaje ? '<div class="lead-det">“' + escapeHtml(l.mensaje) + '”</div>' : '') +
+          '<div class="lead-det">Tel: ' + escapeHtml(l.telefono) + '</div>' +
+          '<div class="lead-acciones">' +
+            '<a class="btn btn-primario" data-lead-wa="' + l.id + '" target="_blank" rel="noopener" href="https://wa.me/' + numeroWhatsapp(l.telefono) + '?text=' + encodeURIComponent(mensajeWhatsappLead(l)) + '">Escribir por WhatsApp</a>' +
+            '<a class="btn btn-secundario" href="tel:+' + numeroWhatsapp(l.telefono) + '">Llamar</a>' +
+            '<select data-lead-estado="' + l.id + '">' + estados.map(function (e) { return '<option value="' + e[0] + '"' + (e[0] === l.estado ? ' selected' : '') + '>' + e[1] + '</option>'; }).join('') + '</select>' +
+          '</div>' +
+          '<input class="lead-nota" type="text" maxlength="500" placeholder="Nota (ej. le pasé el valor, quedó de confirmar)" data-lead-nota="' + l.id + '" value="' + escapeHtml(l.nota || '') + '" />' +
+        '</div>';
+      }).join('');
+    }).catch(function (e) { cont.innerHTML = '<p class="sin-mant">' + escapeHtml(e.message || 'No se pudieron cargar los leads.') + '</p>'; });
+  }
+  document.getElementById('leads-filtros').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-f]');
+    if (!b) return;
+    leadsFiltro = b.getAttribute('data-f');
+    Array.prototype.forEach.call(this.querySelectorAll('.chip-filtro'), function (x) { x.classList.toggle('activo', x === b); });
+    cargarLeads();
+  });
+  document.getElementById('leads-lista').addEventListener('click', function (ev) {
+    var wa = ev.target.closest('[data-lead-wa]');
+    if (!wa) return;
+    // Al escribirle, el lead pasa a "Contactado" (si estaba nuevo). El enlace de WhatsApp se abre igual.
+    var card = wa.closest('.lead-card');
+    if (card && card.classList.contains('nuevo')) {
+      api('/leads/' + wa.getAttribute('data-lead-wa'), { method: 'PATCH', body: { estado: 'contactado' } })
+        .then(function () { setTimeout(cargarLeads, 400); }).catch(function () {});
+    }
+  });
+  document.getElementById('leads-lista').addEventListener('change', function (ev) {
+    var sel = ev.target.closest('[data-lead-estado]');
+    var nota = ev.target.closest('[data-lead-nota]');
+    if (sel) {
+      api('/leads/' + sel.getAttribute('data-lead-estado'), { method: 'PATCH', body: { estado: sel.value } })
+        .then(function () { cargarLeads(); }).catch(function (e) { avisar(e.message || 'No se pudo actualizar.', true); });
+    } else if (nota) {
+      api('/leads/' + nota.getAttribute('data-lead-nota'), { method: 'PATCH', body: { nota: nota.value } })
+        .catch(function (e) { avisar(e.message || 'No se pudo guardar la nota.', true); });
+    }
+  });
 
   function intentarLogin() {
     var correo = document.getElementById('login-correo').value.trim();
@@ -3293,7 +3381,7 @@
               '<option value="editar"' + (u.acceso_agenda && !u.agenda_solo_ver ? ' selected' : '') + '>Ver y editar</option>' +
               '<option value="ver"' + (u.acceso_agenda && u.agenda_solo_ver ? ' selected' : '') + '>Solo ver</option>' +
               '<option value="no"' + (!u.acceso_agenda ? ' selected' : '') + '>Sin acceso</option></select></label>';
-        var AVISOS = [['agendado', 'Agendan un auto'], ['ingresado', 'Toman un auto'], ['listo', 'Terminan un auto'], ['entregado', 'Entregan un auto'], ['confirmacion', 'Cliente responde']];
+        var AVISOS = [['agendado', 'Agendan un auto'], ['ingresado', 'Toman un auto'], ['listo', 'Terminan un auto'], ['entregado', 'Entregan un auto'], ['confirmacion', 'Cliente responde'], ['lead', 'Llegan leads de la web']];
         var avisosHtml = '<div class="avisos-lista">' + AVISOS.map(function (a) {
           return '<label><input type="checkbox" data-aviso="' + a[0] + '" data-uid="' + u.id + '"' + ((u.avisos || []).indexOf(a[0]) >= 0 ? ' checked' : '') + ' /> ' + a[1] + '</label>';
         }).join('') + '</div>' +

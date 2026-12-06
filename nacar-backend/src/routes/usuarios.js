@@ -105,7 +105,7 @@ router.put('/:id/acceso', async (req, res) => {
 });
 
 // PUT /api/usuarios/:id/avisos -> qué notificaciones recibe esa persona (cualquier cuenta, también admins).
-// Body: { avisos: ['agendado','ingresado','listo','entregado','confirmacion'] } ([] = ninguna).
+// Body: { avisos: ['agendado','ingresado','listo','entregado','confirmacion','lead'] } ([] = ninguna).
 router.put('/:id/avisos', async (req, res) => {
   const id = Number(req.params.id);
   const validos = Object.keys(require('../push').EVENTOS);

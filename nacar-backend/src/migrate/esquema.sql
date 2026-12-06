@@ -323,3 +323,31 @@ ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_tra_min TEXT;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_del_foto TEXT;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS discos_tra_foto TEXT;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS foto_tablero TEXT;
+
+-- Leads (6-dic-2026): solicitudes de cotización que llegan desde la web (página Cotizador).
+-- estado: nuevo -> contactado -> agendado | perdido.
+CREATE TABLE IF NOT EXISTS leads (
+  id SERIAL PRIMARY KEY,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  nombre TEXT NOT NULL,
+  telefono TEXT NOT NULL,
+  marca TEXT,
+  modelo TEXT,
+  anio TEXT,
+  kilometraje TEXT,
+  patente TEXT,
+  mensaje TEXT,
+  origen TEXT NOT NULL DEFAULT 'web-cotizador',
+  estado TEXT NOT NULL DEFAULT 'nuevo' CHECK (estado IN ('nuevo','contactado','agendado','perdido')),
+  nota TEXT,
+  vehiculo_id INTEGER REFERENCES vehiculos(id) ON DELETE SET NULL,
+  atendido_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  atendido_en TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_leads_estado ON leads (estado, creado_en DESC);
+-- Aviso nuevo "lead": se activa una sola vez a los administradores (después cada uno lo apaga/enciende en Equipo).
+WITH ins AS (
+  INSERT INTO app_config (clave, valor) VALUES ('leads_avisos_admins', '1') ON CONFLICT DO NOTHING RETURNING 1
+)
+UPDATE usuarios SET avisos = array_append(avisos, 'lead')
+WHERE rol = 'admin' AND EXISTS (SELECT 1 FROM ins) AND NOT ('lead' = ANY(avisos));
