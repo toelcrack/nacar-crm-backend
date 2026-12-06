@@ -341,10 +341,13 @@
       (auto ? ' para tu ' + auto : '') + (l.kilometraje ? ' (' + l.kilometraje + ' km)' : '') +
       '. Con gusto te la enviamos. ¿Quieres que además te agendemos una hora?';
   }
+  var leadsCache = {};
   function cargarLeads() {
     var cont = document.getElementById('leads-lista');
     api('/leads?estado=' + (leadsFiltro === 'todos' ? '' : leadsFiltro)).then(function (lista) {
       actualizarBadgeLeads();
+      leadsCache = {};
+      lista.forEach(function (l) { leadsCache[l.id] = l; });
       if (!lista.length) { cont.innerHTML = '<p class="sin-mant">' + (leadsFiltro === 'abiertos' ? 'No hay leads por atender.' : 'No hay leads en esta lista.') + '</p>'; return; }
       cont.innerHTML = lista.map(function (l) {
         var auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ') || 'Auto sin indicar';
@@ -362,6 +365,7 @@
           '<div class="lead-acciones">' +
             '<a class="btn btn-primario" data-lead-wa="' + l.id + '" target="_blank" rel="noopener" href="https://wa.me/' + numeroWhatsapp(l.telefono) + '?text=' + encodeURIComponent(mensajeWhatsappLead(l)) + '">Escribir por WhatsApp</a>' +
             '<a class="btn btn-secundario" href="tel:+' + numeroWhatsapp(l.telefono) + '">Llamar</a>' +
+            (puedeEditarAgenda() && l.estado !== 'agendado' && l.estado !== 'perdido' ? '<button class="btn btn-primario" type="button" data-lead-agendar="' + l.id + '">Agendar hora</button>' : '') +
             (l.patente && l.vehiculo_id ? '<button class="btn btn-secundario" type="button" data-lead-ver="' + escapeHtml(l.patente) + '">Ver en Vehículos</button>' : '') +
             '<select data-lead-estado="' + l.id + '">' + estados.map(function (e) { return '<option value="' + e[0] + '"' + (e[0] === l.estado ? ' selected' : '') + '>' + e[1] + '</option>'; }).join('') + '</select>' +
           '</div>' +
@@ -384,6 +388,15 @@
       var inp = document.getElementById('buscar');
       inp.value = ver.getAttribute('data-lead-ver');
       inp.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    var ag = ev.target.closest('[data-lead-agendar]');
+    if (ag) {
+      var lead = leadsCache[ag.getAttribute('data-lead-agendar')];
+      if (!lead) return;
+      var detalle = [lead.marca, lead.modelo, lead.anio].filter(Boolean).join(' ') + (lead.motor ? ' motor ' + lead.motor : '');
+      abrirModalCita('nueva', { patente: lead.patente || '', nota: 'Lead web: ' + lead.nombre + (detalle ? ' — ' + detalle : '') + (lead.mensaje ? '. ' + lead.mensaje : ''), leadId: lead.id });
+      if (lead.patente) buscarPatenteCitaAuto(String(lead.patente).toUpperCase());
       return;
     }
     var wa = ev.target.closest('[data-lead-wa]');
@@ -2772,8 +2785,10 @@
   }
 
   var ingresoDirecto = false;
+  var citaLeadId = null; // si la cita se está agendando desde un lead, al guardar el lead pasa a "agendado"
   function abrirModalCita(modo, datos) {
     citaModoActual = modo;
+    citaLeadId = modo === 'nueva' && datos.leadId ? datos.leadId : null;
     ingresoDirecto = modo === 'nueva' && !!datos.ingresarAhora;
     var modal = document.getElementById('modal-cita');
     var btnGuardarCita = document.getElementById('cita-guardar');
@@ -2806,7 +2821,7 @@
 
     if (modo === 'nueva') {
       campoPatente.hidden = false;
-      document.getElementById('cita-patente').value = '';
+      document.getElementById('cita-patente').value = datos.patente || '';
       document.getElementById('cita-dl-patente').innerHTML = '';
       ultimaPatenteBuscadaCita = '';
       document.getElementById('cita-patente-hint').hidden = true;
@@ -2822,7 +2837,7 @@
       document.getElementById('cita-fecha').value = datos.fecha || '';
       document.getElementById('cita-hora-inicio').value = datos.hora || '';
       document.getElementById('cita-hora-fin').value = '';
-      document.getElementById('cita-nota').value = '';
+      document.getElementById('cita-nota').value = datos.nota || '';
       toggleNuevo.hidden = false;
       bloqueNuevo.hidden = true;
       document.getElementById('cita-nv-marca').innerHTML = opcionesSelect(marcasCache, '', '+ Agregar marca nueva...');
@@ -3190,6 +3205,7 @@
           })
         : Promise.resolve({ bahia_id: bahiaId, patente: patente, fecha: fecha, hora_inicio: horaInicio, hora_fin: horaFin, nota: nota, ingresar_ahora: ingresoDirecto });
 
+      var leadParaMarcar = citaLeadId;
       promesaBody.then(function (body) {
         return api('/citas', { method: 'POST', body: body });
       }).then(function (r) {
@@ -3206,6 +3222,10 @@
         var archivoTab = ingresoDirecto && document.getElementById('cita-tablero').files[0];
         if (archivoTab && r && r.id) subirFotoTablero(r.id, archivoTab);
         avisar(msg);
+        if (leadParaMarcar) {
+          api('/leads/' + leadParaMarcar, { method: 'PATCH', body: { estado: 'agendado' } })
+            .then(function () { if (!document.getElementById('vista-leads').hidden) cargarLeads(); actualizarBadgeLeads(); }).catch(function () {});
+        }
         cerrarModalCita();
         cargarCalendarioSemana();
         cargarCitasPendientes();
