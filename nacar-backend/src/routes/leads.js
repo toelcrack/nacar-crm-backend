@@ -73,7 +73,6 @@ router.post('/publico', corsWeb, async (req, res) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) return res.status(400).json({ error: 'Escribe un correo válido.' });
     if (digitos.length < 8 || digitos.length > 13) return res.status(400).json({ error: 'Escribe un teléfono válido, para poder escribirte por WhatsApp.' });
     if (!marca || !modelo) return res.status(400).json({ error: 'Indica la marca y el modelo de tu auto.' });
-    if (motor.length < 2) return res.status(400).json({ error: 'Indica el motor de tu auto (por ejemplo 1.6).' });
     if (!combustibleTxt) return res.status(400).json({ error: 'Indica el combustible de tu auto.' });
     if (!/^\d{4}$/.test(anio)) return res.status(400).json({ error: 'Indica el año de tu auto.' });
     if (!/^[A-Z0-9]{5,6}$/.test(patente) || !/[A-Z]/.test(patente) || !/[0-9]/.test(patente)) return res.status(400).json({ error: 'Escribe la patente de tu auto (por ejemplo ABCD12).' });
