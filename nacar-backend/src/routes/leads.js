@@ -9,6 +9,21 @@ const { avisarLead } = require('../push');
 
 const router = express.Router();
 
+// Al arrancar el servidor se crea la tabla de leads si falta (es el tramo "Leads" de esquema.sql,
+// que es idempotente), así un deploy nunca queda esperando una migración manual. Nunca tumba el servidor.
+(async () => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const sql = fs.readFileSync(path.join(__dirname, '..', 'migrate', 'esquema.sql'), 'utf8');
+    const i = sql.indexOf('-- Leads (6-dic-2026)');
+    if (i >= 0) await pool.query(sql.slice(i));
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('No se pudo preparar la tabla de leads:', e.message);
+  }
+})();
+
 const ORIGENES_WEB = ['https://tallernacarautomotriz.cl', 'https://www.tallernacarautomotriz.cl'];
 const corsWeb = cors({ origin: ORIGENES_WEB, methods: ['POST', 'OPTIONS'], maxAge: 86400 });
 
