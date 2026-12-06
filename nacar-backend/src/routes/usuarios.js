@@ -21,7 +21,7 @@ router.use(requireAuth, requireAdmin);
 router.get('/', async (req, res) => {
   let r;
   try {
-    r = await pool.query('SELECT id, nombre, correo, rol, activo, acceso_taller, acceso_agenda, agenda_solo_ver, es_supremo, avisos, (SELECT COUNT(*) FROM push_suscripciones s WHERE s.usuario_id = usuarios.id)::int AS celulares, creado_en FROM usuarios ORDER BY es_supremo DESC, creado_en ASC');
+    r = await pool.query('SELECT id, nombre, correo, rol, activo, acceso_taller, acceso_agenda, agenda_solo_ver, acceso_leads, es_supremo, avisos, (SELECT COUNT(*) FROM push_suscripciones s WHERE s.usuario_id = usuarios.id)::int AS celulares, creado_en FROM usuarios ORDER BY es_supremo DESC, creado_en ASC');
   } catch (e) {
     if (e.code !== '42703') throw e;
     r = await pool.query('SELECT id, nombre, correo, rol, activo, acceso_taller, acceso_agenda, false AS agenda_solo_ver, false AS es_supremo, ARRAY[]::text[] AS avisos, 0 AS celulares, creado_en FROM usuarios ORDER BY creado_en ASC');
@@ -95,10 +95,10 @@ router.put('/:id/acceso', async (req, res) => {
   const r = await pool.query(
     `UPDATE usuarios
      SET acceso_taller = COALESCE($1, acceso_taller), acceso_agenda = COALESCE($2, acceso_agenda),
-         agenda_solo_ver = COALESCE($3, agenda_solo_ver)
+         agenda_solo_ver = COALESCE($3, agenda_solo_ver), acceso_leads = COALESCE($5, acceso_leads)
      WHERE id = $4 AND rol <> 'admin'
-     RETURNING id, nombre, rol, acceso_taller, acceso_agenda, agenda_solo_ver`,
-    [typeof b.acceso_taller === 'boolean' ? b.acceso_taller : null, agendaAcceso, agendaSoloVer, id]
+     RETURNING id, nombre, rol, acceso_taller, acceso_agenda, agenda_solo_ver, acceso_leads`,
+    [typeof b.acceso_taller === 'boolean' ? b.acceso_taller : null, agendaAcceso, agendaSoloVer, id, typeof b.acceso_leads === 'boolean' ? b.acceso_leads : null]
   );
   if (!r.rows[0]) return res.status(404).json({ error: 'Cuenta no encontrada, o es administrador (siempre tiene todo el acceso).' });
   res.json(r.rows[0]);

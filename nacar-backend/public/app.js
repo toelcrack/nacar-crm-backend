@@ -159,7 +159,7 @@
     cargarPendientesMant();
     document.getElementById('btn-taller').hidden = !tieneAcceso('taller');
     document.getElementById('btn-agenda').hidden = !tieneAcceso('agenda');
-    document.getElementById('btn-leads').hidden = !(usuario.rol === 'admin' || puedeEditarAgenda());
+    document.getElementById('btn-leads').hidden = !tieneAcceso('leads');
     iniciarBadgeLeads();
     document.getElementById('btn-equipo').hidden = usuario.rol !== 'admin';
     document.getElementById('btn-estadisticas').hidden = usuario.rol !== 'admin';
@@ -257,17 +257,20 @@
       if (!lista.length) { cont.innerHTML = '<p class="sin-mant">' + (leadsFiltro === 'abiertos' ? 'No hay leads por atender.' : 'No hay leads en esta lista.') + '</p>'; return; }
       cont.innerHTML = lista.map(function (l) {
         var auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ') || 'Auto sin indicar';
-        var ya = l.vehiculo_id ? '<span class="lead-etiqueta">Ya es cliente</span>' : '';
+        var ya = l.vehiculo_id ? '<span class="lead-etiqueta">' + (l.vehiculo_creado ? 'Ingresado al CRM' : 'Auto ya registrado') + '</span>' : '';
+        var otroDueno = l.vehiculo_id && !l.vehiculo_creado && l.v_cliente && String(l.v_cliente).trim().toLowerCase() !== String(l.nombre).trim().toLowerCase()
+          ? '<div class="lead-det">Ojo: esa patente ya estaba registrada a nombre de ' + escapeHtml(l.v_cliente) + '.</div>' : '';
         var estados = [['nuevo', 'Nuevo'], ['contactado', 'Contactado'], ['agendado', 'Agendado'], ['perdido', 'Perdido']];
         return '<div class="lead-card ' + (l.estado === 'nuevo' ? 'nuevo' : '') + '" data-id="' + l.id + '">' +
           '<div class="lead-cab"><span class="lead-nombre">' + escapeHtml(l.nombre) + ya + '</span><span class="lead-cuando">' + hace(l.creado_en) + (l.atendido_por_nombre ? ' · ' + escapeHtml(l.atendido_por_nombre) : '') + '</span></div>' +
           '<div class="lead-auto">' + escapeHtml(auto) + '</div>' +
           '<div class="lead-det">' + (l.kilometraje ? escapeHtml(l.kilometraje) + ' km' : '') + (l.patente ? (l.kilometraje ? ' · ' : '') + 'Patente ' + escapeHtml(l.patente) : '') + '</div>' +
           (l.mensaje ? '<div class="lead-det">“' + escapeHtml(l.mensaje) + '”</div>' : '') +
-          '<div class="lead-det">Tel: ' + escapeHtml(l.telefono) + '</div>' +
+          '<div class="lead-det">Tel: ' + escapeHtml(l.telefono) + (l.correo ? ' · ' + escapeHtml(l.correo) : '') + '</div>' + otroDueno +
           '<div class="lead-acciones">' +
             '<a class="btn btn-primario" data-lead-wa="' + l.id + '" target="_blank" rel="noopener" href="https://wa.me/' + numeroWhatsapp(l.telefono) + '?text=' + encodeURIComponent(mensajeWhatsappLead(l)) + '">Escribir por WhatsApp</a>' +
             '<a class="btn btn-secundario" href="tel:+' + numeroWhatsapp(l.telefono) + '">Llamar</a>' +
+            (l.patente && l.vehiculo_id ? '<button class="btn btn-secundario" type="button" data-lead-ver="' + escapeHtml(l.patente) + '">Ver en Vehículos</button>' : '') +
             '<select data-lead-estado="' + l.id + '">' + estados.map(function (e) { return '<option value="' + e[0] + '"' + (e[0] === l.estado ? ' selected' : '') + '>' + e[1] + '</option>'; }).join('') + '</select>' +
           '</div>' +
           '<input class="lead-nota" type="text" maxlength="500" placeholder="Nota (ej. le pasé el valor, quedó de confirmar)" data-lead-nota="' + l.id + '" value="' + escapeHtml(l.nota || '') + '" />' +
@@ -283,6 +286,14 @@
     cargarLeads();
   });
   document.getElementById('leads-lista').addEventListener('click', function (ev) {
+    var ver = ev.target.closest('[data-lead-ver]');
+    if (ver) {
+      mostrarVista('vehiculos');
+      var inp = document.getElementById('buscar');
+      inp.value = ver.getAttribute('data-lead-ver');
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
     var wa = ev.target.closest('[data-lead-wa]');
     if (!wa) return;
     // Al escribirle, el lead pasa a "Contactado" (si estaba nuevo). El enlace de WhatsApp se abre igual.
@@ -3377,6 +3388,7 @@
         var acc = u.rol === 'admin'
           ? 'Todo'
           : '<label style="margin-right:10px"><input type="checkbox" data-acc="taller" data-uid="' + u.id + '"' + (u.acceso_taller ? ' checked' : '') + ' /> Taller</label>' +
+            '<label style="margin-right:10px"><input type="checkbox" data-acc="leads" data-uid="' + u.id + '"' + (u.acceso_leads ? ' checked' : '') + ' /> Leads</label>' +
             '<label>Agenda <select data-agenda-nivel data-uid="' + u.id + '">' +
               '<option value="editar"' + (u.acceso_agenda && !u.agenda_solo_ver ? ' selected' : '') + '>Ver y editar</option>' +
               '<option value="ver"' + (u.acceso_agenda && u.agenda_solo_ver ? ' selected' : '') + '>Solo ver</option>' +

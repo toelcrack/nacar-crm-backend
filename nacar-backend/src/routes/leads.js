@@ -6,6 +6,7 @@ const cors = require('cors');
 const { pool } = require('../db');
 const { requireAuth, requireAcceso } = require('../auth');
 const { avisarLead } = require('../push');
+const { resolverClienteId } = require('../clientes');
 
 const router = express.Router();
 
@@ -58,24 +59,50 @@ router.post('/publico', corsWeb, async (req, res) => {
     if (limpiar(b.sitio_web, 100)) return res.json({ ok: true });
     const nombre = limpiar(b.nombre, 80);
     const telefono = limpiar(b.telefono, 30);
+    const correo = limpiar(b.correo, 120).toLowerCase();
     const digitos = telefono.replace(/\D/g, '');
+    const patente = limpiar(b.patente, 12).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const marca = limpiar(b.marca, 40);
+    const modelo = limpiar(b.modelo, 60);
+    const anio = limpiar(b.anio, 8);
     if (!nombre) return res.status(400).json({ error: 'Escribe tu nombre.' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) return res.status(400).json({ error: 'Escribe un correo válido.' });
     if (digitos.length < 8 || digitos.length > 13) return res.status(400).json({ error: 'Escribe un teléfono válido, para poder escribirte por WhatsApp.' });
+    if (!marca || !modelo) return res.status(400).json({ error: 'Indica la marca y el modelo de tu auto.' });
+    if (!/^\d{4}$/.test(anio)) return res.status(400).json({ error: 'Indica el año de tu auto.' });
+    if (!/^[A-Z0-9]{5,6}$/.test(patente) || !/[A-Z]/.test(patente) || !/[0-9]/.test(patente)) return res.status(400).json({ error: 'Escribe la patente de tu auto (por ejemplo ABCD12).' });
     if (excede(porIp, ipDe(req), 6, 60 * 60 * 1000) || excede(porTel, digitos, 4, 24 * 60 * 60 * 1000)) {
       return res.status(429).json({ error: 'Ya recibimos tu solicitud. Si es urgente, escríbenos por WhatsApp.' });
     }
-    const patente = limpiar(b.patente, 12).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // Cliente y auto quedan ingresados en el CRM al tiro, unidos. Si el cliente ya existía (mismo correo
+    // o teléfono) se reutiliza; si la patente ya existía, no se pisan sus datos (solo se le asigna dueño si no tenía).
+    let clienteId = null;
     let vehiculoId = null;
-    if (patente) {
-      const v = await pool.query('SELECT id FROM vehiculos WHERE patente = $1', [patente]);
-      if (v.rows[0]) vehiculoId = v.rows[0].id;
+    let vehiculoCreado = false;
+    try {
+      clienteId = await resolverClienteId({ clienteNombre: nombre, clienteCorreo: correo, clienteTelefono: telefono });
+      const v = await pool.query('SELECT id, cliente_id FROM vehiculos WHERE patente = $1', [patente]);
+      if (v.rows[0]) {
+        vehiculoId = v.rows[0].id;
+        if (!v.rows[0].cliente_id && clienteId) await pool.query('UPDATE vehiculos SET cliente_id = $1 WHERE id = $2', [clienteId, vehiculoId]);
+      } else {
+        const nv = await pool.query(
+          `INSERT INTO vehiculos (patente, marca, modelo, anio, cliente_id) VALUES ($1,$2,$3,$4,$5)
+           ON CONFLICT (patente) DO NOTHING RETURNING id`,
+          [patente, marca, modelo, anio, clienteId]
+        );
+        if (nv.rows[0]) { vehiculoId = nv.rows[0].id; vehiculoCreado = true; }
+      }
+    } catch (e) {
+      // Si falla el vínculo con el CRM, el lead se guarda igual (no se pierde la solicitud).
+      // eslint-disable-next-line no-console
+      console.error('Lead: no se pudo crear el cliente/vehículo:', e.message);
     }
     const r = await pool.query(
-      `INSERT INTO leads (nombre, telefono, marca, modelo, anio, kilometraje, patente, mensaje, origen, vehiculo_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [nombre, telefono, limpiar(b.marca, 40) || null, limpiar(b.modelo, 60) || null, limpiar(b.anio, 8) || null,
-        limpiar(b.kilometraje, 12) || null, patente || null, limpiar(b.mensaje, 500) || null,
-        limpiar(b.origen, 40) || 'web-cotizador', vehiculoId]
+      `INSERT INTO leads (nombre, telefono, correo, marca, modelo, anio, kilometraje, patente, mensaje, origen, vehiculo_id, cliente_id, vehiculo_creado)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      [nombre, telefono, correo, marca, modelo, anio, limpiar(b.kilometraje, 12) || null, patente, limpiar(b.mensaje, 500) || null,
+        limpiar(b.origen, 40) || 'web-cotizador', vehiculoId, clienteId, vehiculoCreado]
     );
     avisarLead(r.rows[0]); // sin await: el aviso nunca debe demorar ni romper la respuesta
     res.json({ ok: true });
@@ -87,12 +114,13 @@ router.post('/publico', corsWeb, async (req, res) => {
 });
 
 // ---- Rutas del equipo ----
-router.use(requireAuth, requireAcceso('agenda_editar'));
+router.use(requireAuth, requireAcceso('leads'));
 
-const SELECT = `SELECT l.*, v.marca AS v_marca, v.modelo AS v_modelo, v.cliente_nombre AS v_cliente,
+const SELECT = `SELECT l.*, v.marca AS v_marca, v.modelo AS v_modelo, cv.nombre AS v_cliente,
                        u.nombre AS atendido_por_nombre
                 FROM leads l
                 LEFT JOIN vehiculos v ON v.id = l.vehiculo_id
+                LEFT JOIN clientes cv ON cv.id = v.cliente_id
                 LEFT JOIN usuarios u ON u.id = l.atendido_por`;
 
 // GET /api/leads?estado=nuevo|contactado|agendado|perdido|abiertos (por defecto: todos, lo nuevo primero)

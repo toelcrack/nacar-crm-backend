@@ -52,7 +52,8 @@ async function avisar(evento, datos, actorId) {
     const r = await pool.query(
       `SELECT s.id, s.endpoint, s.p256dh, s.auth
        FROM push_suscripciones s JOIN usuarios u ON u.id = s.usuario_id
-       WHERE u.activo AND $1 = ANY(u.avisos) AND ($2::int IS NULL OR u.id <> $2)`,
+       WHERE u.activo AND $1 = ANY(u.avisos) AND ($2::int IS NULL OR u.id <> $2)
+         AND ($1 <> 'lead' OR u.rol = 'admin' OR u.acceso_leads)`,
       [evento, actorId || null]
     );
     const carga = JSON.stringify({ title: datos.titulo, body: datos.cuerpo, url: datos.url || '/', tag: evento + '-' + (datos.tag || '') });

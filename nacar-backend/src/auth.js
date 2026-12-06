@@ -64,17 +64,23 @@ function requireAdmin(req, res, next) {
 async function permisosDe(usuarioId) {
   let r;
   try {
-    r = await pool.query('SELECT rol, activo, acceso_taller, acceso_agenda, agenda_solo_ver FROM usuarios WHERE id = $1', [usuarioId]);
-  } catch (e) {
-    if (e.code !== '42703') throw e;
-    // Falta la columna agenda_solo_ver (el deploy llegó antes que la migración): sin ese límite.
+    r = await pool.query('SELECT rol, activo, acceso_taller, acceso_agenda, agenda_solo_ver, acceso_leads FROM usuarios WHERE id = $1', [usuarioId]);
+  } catch (e0) {
+    if (e0.code !== '42703') throw e0;
+    // Aún no existe acceso_leads (el servidor recién arranca): se lee como antes, sin acceso a Leads.
     try {
-      r = await pool.query('SELECT rol, activo, acceso_taller, acceso_agenda, false AS agenda_solo_ver FROM usuarios WHERE id = $1', [usuarioId]);
-    } catch (e2) {
-      // Columnas todavía no creadas: todos con acceso, como era antes de existir los permisos,
-      // en vez de dejar a todos sin poder entrar.
-      if (e2.code !== '42703') throw e2;
-      r = await pool.query('SELECT rol, activo, true AS acceso_taller, true AS acceso_agenda, false AS agenda_solo_ver FROM usuarios WHERE id = $1', [usuarioId]);
+      r = await pool.query('SELECT rol, activo, acceso_taller, acceso_agenda, agenda_solo_ver, false AS acceso_leads FROM usuarios WHERE id = $1', [usuarioId]);
+    } catch (e) {
+      if (e.code !== '42703') throw e;
+      // Falta la columna agenda_solo_ver (el deploy llegó antes que la migración): sin ese límite.
+      try {
+        r = await pool.query('SELECT rol, activo, acceso_taller, acceso_agenda, false AS agenda_solo_ver, false AS acceso_leads FROM usuarios WHERE id = $1', [usuarioId]);
+      } catch (e2) {
+        // Columnas todavía no creadas: todos con acceso, como era antes de existir los permisos,
+        // en vez de dejar a todos sin poder entrar.
+        if (e2.code !== '42703') throw e2;
+        r = await pool.query('SELECT rol, activo, true AS acceso_taller, true AS acceso_agenda, false AS agenda_solo_ver, false AS acceso_leads FROM usuarios WHERE id = $1', [usuarioId]);
+      }
     }
   }
   const u = r.rows[0];
@@ -85,6 +91,8 @@ async function permisosDe(usuarioId) {
     agenda: admin || u.acceso_agenda,
     // 'agenda_editar': puede crear/mover/cancelar citas (los administradores siempre).
     agenda_editar: admin || (u.acceso_agenda && !u.agenda_solo_ver),
+    // 'leads': módulo de contacto con clientes de la web (administradores y quien se marque en Equipo).
+    leads: admin || !!u.acceso_leads,
   };
 }
 
@@ -96,6 +104,9 @@ function requireAcceso(...secciones) {
       if (!secciones.some((s) => p[s])) {
         if (secciones.length === 1 && secciones[0] === 'agenda_editar') {
           return res.status(403).json({ error: 'Tu cuenta puede ver la agenda pero no modificarla. Pídele al administrador que te dé permiso para editarla.' });
+        }
+        if (secciones.length === 1 && secciones[0] === 'leads') {
+          return res.status(403).json({ error: 'Tu cuenta no tiene acceso a Leads. Pídele al administrador que te lo active.' });
         }
         const nombre = secciones.length === 1 ? 'la sección ' + (secciones[0] === 'taller' ? 'Taller' : 'Agenda') : 'esta sección';
         return res.status(403).json({ error: 'No tienes acceso a ' + nombre + '. Pídele al administrador que te lo active.' });

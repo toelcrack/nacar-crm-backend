@@ -26,7 +26,7 @@ router.post('/login', async (req, res) => {
   const token = firmarToken(usuario, recordar);
   setCookieSesion(res, token, recordar);
   const p = await permisosDe(usuario.id);
-  res.json({ nombre: usuario.nombre, correo: usuario.correo, rol: usuario.rol, acceso_taller: !!(p && p.taller), acceso_agenda: !!(p && p.agenda), agenda_editar: !!(p && p.agenda_editar), es_supremo: await esSupremo(usuario.id) });
+  res.json({ nombre: usuario.nombre, correo: usuario.correo, rol: usuario.rol, acceso_taller: !!(p && p.taller), acceso_agenda: !!(p && p.agenda), agenda_editar: !!(p && p.agenda_editar), acceso_leads: !!(p && p.leads), es_supremo: await esSupremo(usuario.id) });
 });
 
 router.post('/logout', (req, res) => {
@@ -46,7 +46,7 @@ router.get('/me', requireAuth, async (req, res) => {
   if (req.recordar) {
     setCookieSesion(res, firmarToken(Object.assign({}, req.usuario, fresco), true), true);
   }
-  res.json(Object.assign({}, req.usuario, fresco, { acceso_taller: p.taller, acceso_agenda: p.agenda, agenda_editar: p.agenda_editar, es_supremo: await esSupremo(req.usuario.id) }));
+  res.json(Object.assign({}, req.usuario, fresco, { acceso_taller: p.taller, acceso_agenda: p.agenda, agenda_editar: p.agenda_editar, acceso_leads: p.leads, es_supremo: await esSupremo(req.usuario.id) }));
 });
 
 module.exports = router;

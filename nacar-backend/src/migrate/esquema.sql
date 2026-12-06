@@ -351,3 +351,16 @@ WITH ins AS (
 )
 UPDATE usuarios SET avisos = array_append(avisos, 'lead')
 WHERE rol = 'admin' AND EXISTS (SELECT 1 FROM ins) AND NOT ('lead' = ANY(avisos));
+
+-- Leads: contacto y vínculo con el CRM (6-dic-2026). Al llegar un lead se crea (o reutiliza) el cliente y el vehículo.
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS correo TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS vehiculo_creado BOOLEAN NOT NULL DEFAULT false;
+-- Permiso para ver el módulo Leads (contacto con clientes): solo administradores y quien se marque en Equipo.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS acceso_leads BOOLEAN NOT NULL DEFAULT false;
+-- Una sola vez: se le da acceso a Leads a la cuenta de Andy (asesor de servicio).
+WITH ins AS (
+  INSERT INTO app_config (clave, valor) VALUES ('leads_acceso_andy', '1') ON CONFLICT DO NOTHING RETURNING 1
+)
+UPDATE usuarios SET acceso_leads = true
+WHERE rol <> 'admin' AND nombre ILIKE 'andy%' AND EXISTS (SELECT 1 FROM ins);
