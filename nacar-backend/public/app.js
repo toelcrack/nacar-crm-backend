@@ -3287,18 +3287,15 @@
     }
   };
 
-  document.getElementById('cita-eliminar').onclick = function (e) {
-    var btn = e.currentTarget;
-    if (btn.getAttribute('data-confirmar') !== '1') {
-      btn.setAttribute('data-confirmar', '1');
-      btn.textContent = '¿Seguro? Sí, cancelar cita';
-      clearTimeout(btn._t);
-      btn._t = setTimeout(function () { btn.removeAttribute('data-confirmar'); btn.textContent = 'Cancelar cita'; }, 3000);
-      return;
-    }
+  document.getElementById('cita-eliminar').onclick = function () {
+    if (!window.confirm('¿Cancelar esta cita? Se quitará de la agenda.')) return;
     var id = document.getElementById('cita-id').value;
     api('/citas/' + id, { method: 'DELETE' })
-      .then(function () { avisar('Cita cancelada.'); cerrarModalCita(); cargarBahias(); cargarCalendarioSemana(); })
+      .then(function () {
+        avisar('Cita cancelada y quitada de la agenda.');
+        cerrarModalCita(); cargarBahias(); cargarCalendarioSemana(); cargarCitasPendientes();
+        if (!document.getElementById('vista-leads').hidden) cargarLeads();
+      })
       .catch(function (e2) { avisar(e2.message || 'No se pudo cancelar la cita.', true); });
   };
 

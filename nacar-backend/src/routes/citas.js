@@ -731,6 +731,8 @@ router.patch('/:id/estado-taller', requireAcceso('taller'), async (req, res) => 
 router.delete('/:id', requireAcceso('agenda_editar'), async (req, res) => {
   const id = Number(req.params.id);
   try {
+    // Si la cita venía de un lead de la web, el lead vuelve a "contactado" para poder agendarlo de nuevo.
+    await pool.query("UPDATE leads SET estado = 'contactado', cita_id = NULL WHERE cita_id = $1 AND estado = 'agendado'", [id]);
     const r = await pool.query('DELETE FROM citas WHERE id = $1 RETURNING id', [id]);
     if (!r.rows[0]) return res.status(404).json({ error: 'Cita no encontrada.' });
     res.json({ ok: true });
