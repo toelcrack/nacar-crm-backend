@@ -381,6 +381,7 @@
             (puedeEditarAgenda() && l.estado !== 'agendado' && l.estado !== 'perdido' ? '<button class="btn btn-primario" type="button" data-lead-agendar="' + l.id + '">Agendar hora</button>' : '') +
             (l.patente && l.vehiculo_id ? '<button class="btn btn-secundario" type="button" data-lead-ver="' + escapeHtml(l.patente) + '">Ver en Vehículos</button>' : '') +
             '<select data-lead-estado="' + l.id + '">' + estados.map(function (e) { return '<option value="' + e[0] + '"' + (e[0] === l.estado ? ' selected' : '') + '>' + e[1] + '</option>'; }).join('') + '</select>' +
+            (usuarioActual && usuarioActual.rol === 'admin' ? '<button class="btn btn-secundario" type="button" data-lead-borrar="' + l.id + '">Borrar</button>' : '') +
           '</div>' +
           '<input class="lead-nota" type="text" maxlength="500" placeholder="Nota (ej. le pasé el valor, quedó de confirmar)" data-lead-nota="' + l.id + '" value="' + escapeHtml(l.nota || '') + '" />' +
         '</div>';
@@ -395,6 +396,14 @@
     cargarLeads();
   });
   document.getElementById('leads-lista').addEventListener('click', function (ev) {
+    var borrar = ev.target.closest('[data-lead-borrar]');
+    if (borrar) {
+      var lb = leadsCache[borrar.getAttribute('data-lead-borrar')];
+      if (!window.confirm('¿Borrar el lead de ' + (lb ? lb.nombre : 'este cliente') + '? No se puede deshacer. El auto y el cliente quedan en el CRM.')) return;
+      api('/leads/' + borrar.getAttribute('data-lead-borrar'), { method: 'DELETE' })
+        .then(function () { cargarLeads(); }).catch(function (e) { avisar(e.message || 'No se pudo borrar el lead.', true); });
+      return;
+    }
     var ver = ev.target.closest('[data-lead-ver]');
     if (ver) {
       mostrarVista('vehiculos');
