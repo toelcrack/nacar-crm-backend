@@ -338,6 +338,7 @@
     var primer = String(l.nombre || '').split(' ')[0];
     var auto = [l.marca, l.modelo, l.anio].filter(Boolean).join(' ');
     return 'Hola ' + primer + ', te escribimos de Nacar Automotriz. Recibimos tu solicitud de cotización' +
+      (l.servicios ? ' de ' + String(l.servicios).toLowerCase() : '') +
       (auto ? ' para tu ' + auto : '') + (l.kilometraje ? ' (' + l.kilometraje + ' km)' : '') +
       '. Con gusto te la enviamos. ¿Quieres que además te agendemos una hora?';
   }
@@ -368,6 +369,7 @@
         var estados = [['nuevo', 'Nuevo'], ['contactado', 'Contactado'], ['agendado', 'Agendado'], ['perdido', 'Perdido']];
         return '<div class="lead-card ' + (l.estado === 'nuevo' ? 'nuevo' : '') + '" data-id="' + l.id + '">' +
           '<div class="lead-cab"><span class="lead-nombre">' + escapeHtml(l.nombre) + ya + '</span><span class="lead-cuando">' + hace(l.creado_en) + (l.atendido_por_nombre ? ' · ' + escapeHtml(l.atendido_por_nombre) : '') + '</span></div>' +
+          (l.servicios ? '<div class="lead-servicio">Servicio: ' + escapeHtml(l.servicios) + '</div>' : '') +
           '<div class="lead-auto">' + escapeHtml(auto) + '</div>' +
           '<div class="lead-det">' + (motorTxt ? 'Motor ' + escapeHtml(motorTxt) + ' · ' : '') + (l.kilometraje ? escapeHtml(l.kilometraje) + ' km' : '') + (l.patente ? (l.kilometraje ? ' · ' : '') + 'Patente ' + escapeHtml(l.patente) : '') + '</div>' +
           (l.mensaje ? '<div class="lead-det">“' + escapeHtml(l.mensaje) + '”</div>' : '') +

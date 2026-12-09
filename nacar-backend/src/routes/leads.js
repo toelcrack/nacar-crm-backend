@@ -44,6 +44,13 @@ function ipDe(req) {
   const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
   return xf || req.socket.remoteAddress || '';
 }
+// Servicios que el cliente puede marcar en el formulario de la web (uno o varios).
+const SERVICIOS = ['Mantención por kilometraje', 'Frenos', 'Alineación y balanceo', 'Otro'];
+function serviciosDe(v) {
+  const lista = Array.isArray(v) ? v : String(v == null ? '' : v).split(',');
+  const elegidos = SERVICIOS.filter((s) => lista.some((x) => String(x).trim() === s));
+  return elegidos.length ? elegidos.join(', ') : null;
+}
 function limpiar(v, max) {
   return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
@@ -104,10 +111,10 @@ router.post('/publico', corsWeb, async (req, res) => {
       console.error('Lead: no se pudo crear el cliente/vehículo:', e.message);
     }
     const r = await pool.query(
-      `INSERT INTO leads (nombre, telefono, correo, marca, modelo, anio, kilometraje, patente, mensaje, origen, vehiculo_id, cliente_id, vehiculo_creado, motor, combustible)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+      `INSERT INTO leads (nombre, telefono, correo, marca, modelo, anio, kilometraje, patente, mensaje, origen, vehiculo_id, cliente_id, vehiculo_creado, motor, combustible, servicios)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
       [nombre, telefono, correo, marca, modelo, anio, limpiar(b.kilometraje, 12) || null, patente, limpiar(b.mensaje, 500) || null,
-        limpiar(b.origen, 40) || 'web-cotizador', vehiculoId, clienteId, vehiculoCreado, motor, combustibleTxt]
+        limpiar(b.origen, 40) || 'web-cotizador', vehiculoId, clienteId, vehiculoCreado, motor, combustibleTxt, serviciosDe(b.servicios)]
     );
     avisarLead(r.rows[0]); // sin await: el aviso nunca debe demorar ni romper la respuesta
     res.json({ ok: true });

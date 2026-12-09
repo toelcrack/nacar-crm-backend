@@ -391,3 +391,6 @@ CREATE INDEX IF NOT EXISTS idx_cotizaciones_marca ON cotizaciones (LOWER(marca))
 
 -- Leads: la cita que se agendó desde el lead (para confirmar la hora desde ahí) (6-dic-2026).
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS cita_id INTEGER REFERENCES citas(id) ON DELETE SET NULL;
+
+-- Leads: servicio que pide el cliente en el formulario de la web (9-dic-2026).
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS servicios TEXT;
