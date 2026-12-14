@@ -2104,9 +2104,16 @@
   // Compara el espesor medido con el mínimo: devuelve {texto, nivel: ok|justo|bajo|''}.
   function aNumeroMm(v) { var n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; }
   function fmtMm(n) { return String(Math.round(n * 100) / 100).replace('.', ','); }
-  function textoComparacionDisco(medido, minimo) {
+  function textoComparacionDisco(medido, minimo, esTambor) {
     var m = aNumeroMm(medido), mn = aNumeroMm(minimo);
     if (m === null || mn === null) return { texto: '', nivel: '' };
+    if (esTambor) {
+      // Tambor: el valor grabado es el diámetro MÁXIMO; si lo medido lo alcanza o lo pasa, hay que cambiarlo.
+      var margenT = Math.round((mn - m) * 100) / 100;
+      if (margenT <= 0) return { texto: 'Sobre el máximo (' + fmtMm(m) + ' mm, máximo ' + fmtMm(mn) + ' mm): hay que cambiarlo.', nivel: 'bajo' };
+      if (margenT <= 1) return { texto: 'Casi en el máximo: quedan ' + fmtMm(margenT) + ' mm de margen (máximo ' + fmtMm(mn) + ' mm).', nivel: 'justo' };
+      return { texto: 'Dentro de lo permitido: ' + fmtMm(margenT) + ' mm bajo el máximo de ' + fmtMm(mn) + ' mm.', nivel: 'ok' };
+    }
     var margen = Math.round((m - mn) * 100) / 100;
     if (margen <= 0) return { texto: 'Bajo el mínimo (' + fmtMm(m) + ' mm, mínimo ' + fmtMm(mn) + ' mm): hay que cambiarlo.', nivel: 'bajo' };
     if (margen <= 1) return { texto: 'Casi en el mínimo: quedan ' + fmtMm(margen) + ' mm de margen (mínimo ' + fmtMm(mn) + ' mm).', nivel: 'justo' };
@@ -2114,20 +2121,22 @@
   }
   function actualizarComparacionDisco(lado) {
     var d = document.getElementById('disco-cmp-' + lado); if (!d) return;
-    var r = lado === 'del' ? textoComparacionDisco(tallerEstado.discosDelMm, tallerEstado.discosDelMin) : textoComparacionDisco(tallerEstado.discosTraMm, tallerEstado.discosTraMin);
+    var r = lado === 'del' ? textoComparacionDisco(tallerEstado.discosDelMm, tallerEstado.discosDelMin) : textoComparacionDisco(tallerEstado.discosTraMm, tallerEstado.discosTraMin, tallerEstado.pastillasTraTipo === 'tambor');
     d.textContent = r.texto; d.className = 'disco-comparacion ' + r.nivel;
   }
   function renderMedidaDisco(lado) {
     var mm = lado === 'del' ? tallerEstado.discosDelMm : tallerEstado.discosTraMm;
     var mn = lado === 'del' ? tallerEstado.discosDelMin : tallerEstado.discosTraMin;
     var foto = lado === 'del' ? tallerEstado.discosDelFoto : tallerEstado.discosTraFoto;
+    var esT = lado === 'tra' && tallerEstado.pastillasTraTipo === 'tambor';
+    var cmp = textoComparacionDisco(mm, mn, esT);
     return '<div class="disco-medida">' +
-      '<label class="disco-mm-lbl">Espesor medido (mm)' +
-        '<input type="text" inputmode="decimal" class="disco-mm" data-mm="' + lado + '" value="' + escapeHtml(mm || '') + '" placeholder="ej. 22,5" /></label>' +
-      '<label class="disco-mm-lbl">Espesor mínimo del disco (mm) <small>(viene grabado en el disco)</small>' +
-        '<input type="text" inputmode="decimal" class="disco-mm" data-mm-min="' + lado + '" value="' + escapeHtml(mn || '') + '" placeholder="ej. 20,0" /></label>' +
-      '<div class="disco-comparacion ' + textoComparacionDisco(mm, mn).nivel + '" id="disco-cmp-' + lado + '">' + escapeHtml(textoComparacionDisco(mm, mn).texto) + '</div>' +
-      renderControlFoto(lado === 'del' ? 'discosDel' : 'discosTra', foto, 'Foto del disco') +
+      '<label class="disco-mm-lbl">' + (esT ? 'Diámetro medido (mm)' : 'Espesor medido (mm)') +
+        '<input type="text" inputmode="decimal" class="disco-mm" data-mm="' + lado + '" value="' + escapeHtml(mm || '') + '" placeholder="' + (esT ? 'ej. 230,5' : 'ej. 22,5') + '" /></label>' +
+      '<label class="disco-mm-lbl">' + (esT ? 'Diámetro máximo del tambor (mm) <small>(viene grabado en el tambor)</small>' : 'Espesor mínimo del disco (mm) <small>(viene grabado en el disco)</small>') +
+        '<input type="text" inputmode="decimal" class="disco-mm" data-mm-min="' + lado + '" value="' + escapeHtml(mn || '') + '" placeholder="' + (esT ? 'ej. 231,0' : 'ej. 20,0') + '" /></label>' +
+      '<div class="disco-comparacion ' + cmp.nivel + '" id="disco-cmp-' + lado + '">' + escapeHtml(cmp.texto) + '</div>' +
+      renderControlFoto(lado === 'del' ? 'discosDel' : 'discosTra', foto, esT ? 'Foto del tambor' : 'Foto del disco') +
     '</div>';
   }
 
@@ -2662,7 +2671,7 @@
       (filasNeu ? '<table><tr><th>NEUMÁTICOS</th><th>% VIDA ÚTIL</th><th>ESTADO</th></tr>' + filasNeu + '</table>' : '') +
       (hayFrenos ? bloqueFotosHtml([
         { t: 'Disco delantero' + (b.discosDelMm ? ' — ' + b.discosDelMm + ' mm' + (b.discosDelMin ? ' (mín. ' + b.discosDelMin + ')' : '') : ''), f: b.discosDelFoto },
-        { t: 'Disco trasero' + (b.discosTraMm ? ' — ' + b.discosTraMm + ' mm' + (b.discosTraMin ? ' (mín. ' + b.discosTraMin + ')' : '') : ''), f: b.discosTraFoto },
+        { t: (b.pastillasTraTipo === 'tambor' ? 'Tambor trasero' : 'Disco trasero') + (b.discosTraMm ? ' — ' + b.discosTraMm + ' mm' + (b.discosTraMin ? (b.pastillasTraTipo === 'tambor' ? ' (máx. ' : ' (mín. ') + b.discosTraMin + ')' : '') : ''), f: b.discosTraFoto },
       ], 'FOTOS DE LOS DISCOS') : '') +
       bloqueFotosHtml([{ t: 'Tablero al ingresar', f: b.fotoTablero }], 'TABLERO') +
       (b.tareas || []).map(function (t) {

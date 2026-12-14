@@ -633,10 +633,10 @@ router.post('/:id/listo', requireAcceso('taller'), async (req, res) => {
   }
 });
 
-// Espesor del disco en mm: acepta coma o punto, entre 0 y 60; vacío/ inválido -> NULL.
-function mmValido(v) {
+// Espesor del disco en mm (o diámetro del tambor, hasta 400): acepta coma o punto, entre 0 y 60 (o `max`); vacío/ inválido -> NULL.
+function mmValido(v, max) {
   const n = parseFloat(String(v == null ? '' : v).replace(',', '.'));
-  if (!isFinite(n) || n <= 0 || n > 60) return null;
+  if (!isFinite(n) || n <= 0 || n > (max || 60)) return null;
   return String(Math.round(n * 10) / 10);
 }
 
@@ -711,9 +711,9 @@ router.patch('/:id/estado-taller', requireAcceso('taller'), async (req, res) => 
         String(body.notaEstado || '').trim() || null,
         JSON.stringify(tareas),
         mmValido(body.discosDelMm),
-        mmValido(body.discosTraMm),
+        mmValido(body.discosTraMm, body.pastillasTraTipo === 'tambor' ? 400 : 60),
         mmValido(body.discosDelMin),
-        mmValido(body.discosTraMin),
+        mmValido(body.discosTraMin, body.pastillasTraTipo === 'tambor' ? 400 : 60),
         id,
       ]
     );
