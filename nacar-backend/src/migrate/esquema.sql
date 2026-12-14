@@ -394,3 +394,13 @@ ALTER TABLE leads ADD COLUMN IF NOT EXISTS cita_id INTEGER REFERENCES citas(id) 
 
 -- Leads: servicio que pide el cliente en el formulario de la web (9-dic-2026).
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS servicios TEXT;
+
+-- Taller con un elevador más (14-dic-2026): Patio + Elevador 1, 2 y 3 + Alineadora.
+-- Se agrega "Elevador 3" una sola vez y queda después del Elevador 2 (la Alineadora y el Patio se corren).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM bahias WHERE nombre = 'Elevador 3') THEN
+    UPDATE bahias SET orden = orden + 1 WHERE orden >= 3;
+    INSERT INTO bahias (nombre, tipo, orden) VALUES ('Elevador 3', 'elevador', 3);
+  END IF;
+END $$;

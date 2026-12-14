@@ -1,4 +1,4 @@
-// Siembra las bahías fijas del taller: 3 elevadores + 1 patio (espera).
+// Siembra las bahías fijas del taller: 3 elevadores + alineadora + patio (espera).
 // Se puede correr muchas veces sin duplicar (ON CONFLICT DO NOTHING).
 // Uso: node src/migrate/sembrar_bahias.js
 require('dotenv').config();
@@ -7,8 +7,9 @@ const { pool } = require('../db');
 const BAHIAS = [
   { nombre: 'Elevador 1', tipo: 'elevador', orden: 1 },
   { nombre: 'Elevador 2', tipo: 'elevador', orden: 2 },
-  { nombre: 'Alineadora', tipo: 'elevador', orden: 3 },
-  { nombre: 'Patio', tipo: 'patio', orden: 4 },
+  { nombre: 'Elevador 3', tipo: 'elevador', orden: 3 },
+  { nombre: 'Alineadora', tipo: 'elevador', orden: 4 },
+  { nombre: 'Patio', tipo: 'patio', orden: 5 },
 ];
 
 async function main() {
