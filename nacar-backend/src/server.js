@@ -18,6 +18,7 @@ const clientesRoutes = require('./routes/clientes');
 const confirmarRoutes = require('./routes/confirmar');
 const leadsRoutes = require('./routes/leads');
 const cotizacionesRoutes = require('./routes/cotizaciones');
+const pendientesRoutes = require('./routes/pendientes');
 
 const app = express();
 
@@ -45,6 +46,7 @@ app.use('/api/citas', citasRoutes);
 app.use('/api/clientes', clientesRoutes);
 app.use('/api/leads', leadsRoutes);
 app.use('/api/cotizaciones', cotizacionesRoutes);
+app.use('/api/pendientes', pendientesRoutes);
 
 app.use('/c', confirmarRoutes);
 

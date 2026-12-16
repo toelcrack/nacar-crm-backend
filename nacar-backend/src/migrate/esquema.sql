@@ -404,3 +404,28 @@ BEGIN
     INSERT INTO bahias (nombre, tipo, orden) VALUES ('Elevador 3', 'elevador', 3);
   END IF;
 END $$;
+
+-- Pendientes y lista de compras (16-dic-2026). tipo 'pendiente' = cosas por hacer (ej. piezas por
+-- cotizar para una patente); tipo 'compra' = lista de compras para cuando salen a comprar.
+CREATE TABLE IF NOT EXISTS pendientes (
+  id SERIAL PRIMARY KEY,
+  creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  tipo TEXT NOT NULL DEFAULT 'pendiente' CHECK (tipo IN ('pendiente','compra')),
+  texto TEXT NOT NULL,
+  categoria TEXT,
+  patente TEXT,
+  hecho BOOLEAN NOT NULL DEFAULT false,
+  hecho_en TIMESTAMPTZ,
+  creado_por TEXT,
+  hecho_por TEXT
+);
+CREATE INDEX IF NOT EXISTS pendientes_tipo_hecho_idx ON pendientes (tipo, hecho, creado_en);
+
+-- Otro elevador más (16-dic-2026): "Elevador 4", después del Elevador 3 (la Alineadora y el Patio se corren).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM bahias WHERE nombre = 'Elevador 4') THEN
+    UPDATE bahias SET orden = orden + 1 WHERE orden >= 4;
+    INSERT INTO bahias (nombre, tipo, orden) VALUES ('Elevador 4', 'elevador', 4);
+  END IF;
+END $$;

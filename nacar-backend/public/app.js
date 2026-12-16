@@ -148,6 +148,13 @@
     return usuarioActual.agenda_editar !== undefined ? !!usuarioActual.agenda_editar : tieneAcceso('agenda');
   }
 
+  // Simulador: administradores, Andy (quien recibe y tiene Leads) o quien agenda sin ser mecánico de Taller.
+  function puedeVerSimulador() {
+    if (!usuarioActual) return false;
+    if (usuarioActual.rol === 'admin' || usuarioActual.acceso_leads) return true;
+    return puedeEditarAgenda() && !usuarioActual.acceso_taller;
+  }
+
   function mostrarApp(usuario) {
     usuarioActual = usuario;
     document.getElementById('pantalla-login').hidden = true;
@@ -160,6 +167,8 @@
     document.getElementById('btn-taller').hidden = !tieneAcceso('taller');
     document.getElementById('btn-agenda').hidden = !tieneAcceso('agenda');
     document.getElementById('btn-leads').hidden = !tieneAcceso('leads');
+    // El Simulador es solo para quien recibe y agenda (Andy) y los administradores; los mecánicos no lo ven (16-dic-2026).
+    document.getElementById('btn-simulador').hidden = !puedeVerSimulador();
     iniciarBadgeLeads();
     document.getElementById('btn-equipo').hidden = usuario.rol !== 'admin';
     document.getElementById('btn-cotizaciones').hidden = usuario.rol !== 'admin';
@@ -186,8 +195,9 @@
   }
 
   // ---------- Navegación por pestañas (páginas separadas) ----------
-  var VISTAS = ['resumen', 'vehiculos', 'agenda', 'leads', 'cotizaciones', 'taller', 'simulador', 'equipo', 'estadisticas', 'configuracion'];
+  var VISTAS = ['resumen', 'vehiculos', 'agenda', 'leads', 'cotizaciones', 'taller', 'pendientes', 'simulador', 'equipo', 'estadisticas', 'configuracion'];
   function mostrarVista(nombre) {
+    if (nombre === 'simulador' && !puedeVerSimulador()) nombre = 'vehiculos';
     VISTAS.forEach(function (v) {
       var sec = document.getElementById('vista-' + v);
       var btn = document.getElementById('btn-' + v);
@@ -201,6 +211,7 @@
     if (nombre === 'vehiculos') cargarVehiculos();
     if (nombre === 'leads') cargarLeads();
     if (nombre === 'cotizaciones') cargarCotizaciones();
+    if (nombre === 'pendientes') cargarPendientes();
     if (nombre === 'taller') { histCache = {}; cargarBahias(); }
     if (nombre === 'agenda') cargarCalendarioSemana();
     if (nombre === 'simulador') { document.getElementById('sim-patente').focus(); }
@@ -219,6 +230,7 @@
   document.getElementById('btn-vehiculos').onclick = function () { mostrarVista('vehiculos'); };
   document.getElementById('btn-taller').onclick = function () { mostrarVista('taller'); };
   document.getElementById('btn-agenda').onclick = function () { mostrarVista('agenda'); };
+  document.getElementById('btn-pendientes').onclick = function () { mostrarVista('pendientes'); };
   document.getElementById('btn-simulador').onclick = function () { mostrarVista('simulador'); };
   document.getElementById('btn-leads').onclick = function () { mostrarVista('leads'); };
   document.getElementById('btn-cotizaciones').onclick = function () { mostrarVista('cotizaciones'); };
@@ -312,6 +324,79 @@
   });
 
   // ---------- Leads: solicitudes de cotización que llegan desde la web ----------
+  // ---------- Pendientes y lista de compras (16-dic-2026) ----------
+  var pendCat = 'Piezas por cotizar';
+  function itemPendienteHtml(p) {
+    var cuando = p.creado_en ? new Date(p.creado_en).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }) : '';
+    return '<div class="pend-item' + (p.hecho ? ' hecho' : '') + '" data-id="' + p.id + '">' +
+      '<button type="button" class="pend-check" data-pend-toggle="' + p.id + '" data-hecho="' + (p.hecho ? '1' : '0') + '" aria-label="' + (p.hecho ? 'Desmarcar' : 'Marcar como hecho') + '">' + (p.hecho ? '✓' : '') + '</button>' +
+      '<div class="pend-cuerpo"><div class="pend-texto">' + escapeHtml(p.texto) + '</div>' +
+        '<div class="pend-meta">' +
+          (p.patente ? '<span class="pend-pat">' + escapeHtml(p.patente) + '</span>' : '') +
+          (p.categoria ? '<span>' + escapeHtml(p.categoria) + '</span>' : '') +
+          (cuando ? '<span>' + cuando + (p.creado_por ? ' · ' + escapeHtml(p.creado_por) : '') + '</span>' : '') +
+        '</div></div>' +
+      '<button type="button" class="btn-texto pend-del" data-pend-del="' + p.id + '" aria-label="Borrar">✕</button>' +
+    '</div>';
+  }
+  function cargarPendientes() {
+    api('/pendientes').then(function (lista) {
+      var pend = lista.filter(function (p) { return p.tipo === 'pendiente'; });
+      var comp = lista.filter(function (p) { return p.tipo === 'compra'; });
+      document.getElementById('pend-lista').innerHTML = pend.length ? pend.map(itemPendienteHtml).join('') : '<p class="sin-mant">No hay pendientes. 🎉</p>';
+      document.getElementById('compra-lista').innerHTML = comp.length ? comp.map(itemPendienteHtml).join('') : '<p class="sin-mant">La lista de compras está vacía.</p>';
+      document.getElementById('compra-limpiar').hidden = !comp.some(function (p) { return p.hecho; });
+    }).catch(function (e) { avisar(e.message || 'No se pudieron cargar los pendientes.', true); });
+  }
+  (function ligarPendientes() {
+    var wrap = document.getElementById('vista-pendientes');
+    document.getElementById('pend-cats').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-cat]'); if (!b) return;
+      pendCat = b.getAttribute('data-cat');
+      Array.prototype.forEach.call(this.querySelectorAll('.chip-filtro'), function (x) { x.classList.toggle('activo', x === b); });
+    });
+    function agregar(body, limpiar) {
+      return api('/pendientes', { method: 'POST', body: body }).then(function () { limpiar(); cargarPendientes(); })
+        .catch(function (e) { avisar(e.message || 'No se pudo guardar.', true); });
+    }
+    document.getElementById('pend-agregar').onclick = function () {
+      var t = document.getElementById('pend-texto');
+      if (!t.value.trim()) { avisar('Escribe qué hay que hacer.', true); return; }
+      agregar({ tipo: 'pendiente', texto: t.value, categoria: pendCat, patente: document.getElementById('pend-patente').value }, function () { t.value = ''; });
+    };
+    document.getElementById('pend-texto').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('pend-agregar').click(); } });
+    document.getElementById('compra-agregar').onclick = function () {
+      var t = document.getElementById('compra-texto');
+      if (!t.value.trim()) { avisar('Escribe qué hay que comprar.', true); return; }
+      agregar({ tipo: 'compra', texto: t.value }, function () { t.value = ''; });
+    };
+    document.getElementById('compra-limpiar').onclick = function () {
+      api('/pendientes/hechos?tipo=compra', { method: 'DELETE' }).then(cargarPendientes).catch(function (e) { avisar(e.message || 'No se pudo limpiar.', true); });
+    };
+    wrap.addEventListener('click', function (ev) {
+      var tg = ev.target.closest('[data-pend-toggle]');
+      if (tg) {
+        var item = tg.closest('.pend-item'); var ahora = tg.getAttribute('data-hecho') !== '1';
+        // respuesta visual al tiro; si falla se vuelve a cargar
+        item.classList.toggle('hecho', ahora); tg.textContent = ahora ? '✓' : ''; tg.setAttribute('data-hecho', ahora ? '1' : '0');
+        api('/pendientes/' + tg.getAttribute('data-pend-toggle'), { method: 'PATCH', body: { hecho: ahora } })
+          .then(function () { var comp = document.getElementById('compra-lista'); document.getElementById('compra-limpiar').hidden = !comp.querySelector('.pend-item.hecho'); })
+          .catch(function (e) { avisar(e.message || 'No se pudo guardar.', true); cargarPendientes(); });
+        return;
+      }
+      var del = ev.target.closest('[data-pend-del]');
+      if (del) {
+        if (del.getAttribute('data-confirmar') !== '1') {
+          del.setAttribute('data-confirmar', '1'); del.textContent = '¿Borrar?';
+          clearTimeout(del._t); del._t = setTimeout(function () { del.removeAttribute('data-confirmar'); del.textContent = '✕'; }, 3000);
+          return;
+        }
+        api('/pendientes/' + del.getAttribute('data-pend-del'), { method: 'DELETE' }).then(cargarPendientes)
+          .catch(function (e) { avisar(e.message || 'No se pudo borrar.', true); });
+      }
+    });
+  })();
+
   var leadsFiltro = 'abiertos';
   var leadsTimer = null;
   function iniciarBadgeLeads() {
@@ -802,6 +887,7 @@
       return '<div class="filtro-row">' +
         '<label class="check-item"><input type="checkbox" class="chk-filtro" data-cod="' + f.cod + '-' + vId + '" id="' + f.chk + '-' + vId + '" /> ' + etiqueta + '</label>' +
         '<input type="text" class="input-codigo" id="' + f.cod + '-' + vId + '" placeholder="Código" disabled />' +
+        '<div class="filtro-prev" id="fprev-' + f.chk + '-' + vId + '" hidden></div>' +
       '</div>';
     }).join('');
     return (
@@ -814,6 +900,7 @@
         '</div>' +
       '</div>' +
       '<p class="campo-label-suelto">Repuestos cambiados</p>' +
+      '<div class="filtros-prev-todo" id="fprev-todo-' + vId + '" hidden></div>' +
       '<div class="check-grid">' + filas + '</div>' +
       '<div class="grid-3">' +
         '<div class="campo"><label>Motor</label><input id="m-motor-' + vId + '" type="text" placeholder="1.4T" /></div>' +
@@ -863,8 +950,63 @@
     if (btn) btn.textContent = 'Guardar mantención';
   }
 
+  // Filtros de la mantención anterior (16-dic-2026): bajo cada filtro aparece, si ya se le cambió
+  // antes ese filtro al auto, un botón con el código usado la última vez para marcarlo con un toque.
+  var MAPA_FILTRO_BD = {
+    filtroAire: ['filtro_aire', 'filtro_aire_codigo'], filtroPolen: ['filtro_polen', 'filtro_polen_codigo'],
+    filtroAceite: ['filtro_aceite', 'filtro_aceite_codigo'], filtroCombustible: ['filtro_combustible', 'filtro_combustible_codigo'],
+  };
+  function ultimosFiltrosUsados(vId) {
+    var data = detalleCache[vId];
+    var lista = ((data && data.mantenciones) || []).slice().sort(function (a, b) {
+      var fa = String(a.fecha || ''), fb = String(b.fecha || '');
+      return fa < fb ? 1 : fa > fb ? -1 : (b.id || 0) - (a.id || 0);
+    });
+    var res = {};
+    FILTROS.forEach(function (f) {
+      var par = MAPA_FILTRO_BD[f.campo];
+      for (var i = 0; i < lista.length; i++) {
+        if (lista[i][par[0]]) { res[f.campo] = { codigo: lista[i][par[1]] || '', fecha: lista[i].fecha ? String(lista[i].fecha).slice(0, 10) : '' }; break; }
+      }
+    });
+    return res;
+  }
+  function usarFiltroAnterior(vId, f, codigo) {
+    var chk = document.getElementById(f.chk + '-' + vId), cod = document.getElementById(f.cod + '-' + vId);
+    if (!chk || !cod) return;
+    chk.checked = true; cod.disabled = false; cod.value = codigo || '';
+  }
+  function pintarFiltrosAnteriores(vId) {
+    var usados = ultimosFiltrosUsados(vId);
+    var hay = false;
+    FILTROS.forEach(function (f) {
+      var el = document.getElementById('fprev-' + f.chk + '-' + vId);
+      if (!el) return;
+      var u = usados[f.campo];
+      if (!u) { el.hidden = true; el.innerHTML = ''; return; }
+      hay = true;
+      el.hidden = false;
+      var fechaTxt = u.fecha ? u.fecha.split('-').reverse().join('-') : '';
+      el.innerHTML = '<button type="button" class="btn-texto filtro-prev-btn" data-fprev="' + f.campo + '">↺ Usar el de la vez anterior' +
+        (u.codigo ? ': <b>' + escapeHtml(u.codigo) + '</b>' : ' (sin código)') + (fechaTxt ? ' <small>(' + escapeHtml(fechaTxt) + ')</small>' : '') + '</button>';
+      el.querySelector('button').onclick = function () { usarFiltroAnterior(vId, f, u.codigo); };
+    });
+    var todo = document.getElementById('fprev-todo-' + vId);
+    if (todo) {
+      if (!hay) { todo.hidden = true; todo.innerHTML = ''; }
+      else {
+        todo.hidden = false;
+        todo.innerHTML = '<button type="button" class="btn-texto filtro-prev-todo-btn">↺ Usar los mismos filtros de la mantención anterior</button>';
+        todo.querySelector('button').onclick = function () {
+          FILTROS.forEach(function (f) { if (usados[f.campo]) usarFiltroAnterior(vId, f, usados[f.campo].codigo); });
+        };
+      }
+    }
+  }
+
   function mostrarFormMant(vId) {
     limpiarFormMant(vId);
+    pintarFiltrosAnteriores(vId);
     var f = document.getElementById('form-mant-' + vId);
     f.hidden = false;
     var d = new Date();
@@ -1942,7 +2084,7 @@
 
   var TAREAS_CATALOGO = [
     'Mantención de aceite', 'Filtro de aceite', 'Filtro de aire', 'Filtro de polen', 'Filtro de combustible',
-    'Frenos delanteros', 'Frenos traseros', 'Revisión de neumáticos',
+    'Revisión frenos', 'Cambiar frenos delanteros', 'Cambiar frenos traseros', 'Revisión de neumáticos',
     'Alineación', 'Balanceo', 'Desmontaje',
     'Cambio neumáticos', 'Rotación de neumáticos',
     'Recarga A/C', 'Bujías',
@@ -1959,6 +2101,36 @@
   var ESTADOS_PIEZA = [['bien', 'Bien'], ['desgaste', 'Desgaste'], ['cambiar', 'Cambiar']];
   var RUEDAS = [['di', 'Delantera izquierda'], ['dd', 'Delantera derecha'], ['ti', 'Trasera izquierda'], ['td', 'Trasera derecha']];
   var TAREAS_CON_RUEDAS = ['Balanceo', 'Desmontaje'];
+  // Revisión de niveles (16-dic-2026): por cada líquido, una barra entre MIN y MAX (cantidad) y una
+  // foto de la medición con la máquina (calidad). Se guarda en la tarea: t.niveles[k] = { pct, foto }.
+  var NIVELES = [['coolant', 'Coolant (refrigerante)'], ['frenos', 'Líquido de frenos'], ['aceite', 'Aceite de motor'],
+    ['direccion', 'Líquido de dirección'], ['limpia', 'Agua limpiaparabrisas']];
+  function nombreNivel(k) { var r = NIVELES.filter(function (p) { return p[0] === k; })[0]; return r ? r[1] : k; }
+  function labelNivelPct(v) {
+    if (v === '' || v === null || v === undefined) return 'Sin registrar — mueve la barra';
+    v = Number(v);
+    if (v < 10) return 'Bajo el mínimo: rellenar';
+    if (v < 30) return 'Cerca del mínimo';
+    if (v > 95) return 'En el máximo';
+    return 'Nivel normal';
+  }
+  function renderNivelesTarea(t, tIdx) {
+    var n = t.niveles || {};
+    return '<div class="tarea-diagnostico"><label>Nivel de cada líquido (barra entre MIN y MAX) y foto de la medición</label>' +
+      NIVELES.map(function (p) {
+        var d = n[p[0]] || {};
+        var hay = !(d.pct === '' || d.pct === null || d.pct === undefined);
+        return '<div class="nivel-bloque">' +
+          '<div class="freno-header"><span>' + escapeHtml(p[1]) + '</span><span class="freno-pct" id="niv-pct-' + tIdx + '-' + p[0] + '">' + (hay ? d.pct + '%' : '—') + '</span></div>' +
+          '<input type="range" min="0" max="100" step="5" value="' + (hay ? Number(d.pct) : 50) + '" class="freno-slider nivel-slider' + (hay ? '' : ' sin-registrar') + '" data-nivel="' + p[0] + '" data-tarea-idx="' + tIdx + '" />' +
+          '<div class="nivel-minmax"><span>MIN</span><span>MAX</span></div>' +
+          '<p class="freno-label" id="niv-label-' + tIdx + '-' + p[0] + '">' + escapeHtml(labelNivelPct(hay ? d.pct : null)) + '</p>' +
+          (d.foto
+            ? '<div class="foto-mini grande"><img src="' + d.foto + '" alt="Foto ' + escapeHtml(p[1]) + '" /><button type="button" class="foto-mini-eliminar" data-nivel-foto-quitar="' + p[0] + '" data-tarea-idx="' + tIdx + '" aria-label="Quitar foto">×</button></div>'
+            : '<label class="foto-agregar-btn ancha">📷 Foto de la medición<input type="file" accept="image/*" data-nivel-foto="' + p[0] + '" data-tarea-idx="' + tIdx + '" style="display:none" /></label>') +
+        '</div>';
+      }).join('') + '</div>';
+  }
   function nombrePieza(k) { var r = PIEZAS_TREN.filter(function (p) { return p[0] === k; })[0]; return r ? r[1] : k; }
   function nombreRueda(k) { var r = RUEDAS.filter(function (p) { return p[0] === k; })[0]; return r ? r[1].toLowerCase() : k; }
   // Texto corto con el detalle elegido en una tarea (piezas a cambiar, ruedas), para tarjeta, informe y orden.
@@ -1966,6 +2138,11 @@
     var out = [];
     if (t.nombre === 'Reparación tren delantero' && (t.piezas || []).length) {
       out.push('Cambiar: ' + PIEZAS_TREN.filter(function (p) { return t.piezas.indexOf(p[0]) !== -1; }).map(function (p) { return p[1].toLowerCase(); }).join(', '));
+    }
+    if (t.nombre === 'Revisión de niveles' && t.niveles) {
+      var ln = NIVELES.filter(function (p) { var d = t.niveles[p[0]]; return d && d.pct !== '' && d.pct !== undefined && d.pct !== null; })
+        .map(function (p) { return p[1].split(' (')[0].toLowerCase() + ' ' + t.niveles[p[0]].pct + '%'; });
+      if (ln.length) out.push('Niveles: ' + ln.join(', '));
     }
     if (t.nombre === 'Revisión tren delantero' && t.piezasEstado) {
       ESTADOS_PIEZA.slice(1).reverse().forEach(function (e) {
@@ -2015,11 +2192,13 @@
     }
     return '';
   }
-  // "Frenos" (a secas) es el nombre antiguo: cuenta como delanteros + traseros.
-  function esTareaFrenos(n) { return n === 'Frenos' || n === 'Frenos delanteros' || n === 'Frenos traseros'; }
+  // "Revisión frenos" (16-dic-2026) mide delanteros + traseros. Los nombres antiguos de citas ya
+  // guardadas siguen funcionando: "Frenos" = ambos; "Frenos delanteros"/"Frenos traseros" = ese lado.
+  // "Cambiar frenos delanteros/traseros" son solo el trabajo a realizar (no abren la medición).
+  function esTareaFrenos(n) { return n === 'Revisión frenos' || n === 'Frenos' || n === 'Frenos delanteros' || n === 'Frenos traseros'; }
   function frenosPedidos(tareas) {
     var t = tareas || [];
-    var viejo = t.some(function (x) { return x.nombre === 'Frenos'; });
+    var viejo = t.some(function (x) { return x.nombre === 'Frenos' || x.nombre === 'Revisión frenos'; });
     return {
       del: viejo || t.some(function (x) { return x.nombre === 'Frenos delanteros'; }),
       tra: viejo || t.some(function (x) { return x.nombre === 'Frenos traseros'; }),
@@ -2227,6 +2406,7 @@
         '</div>' +
       '</div>';
     bloque += renderPiezasTren(t, tIdx);
+    if (t.nombre === 'Revisión de niveles') bloque += renderNivelesTarea(t, tIdx);
     if (TAREAS_CON_RUEDAS.indexOf(t.nombre) !== -1) bloque += '<div class="tarea-diagnostico">' + renderRuedasSvg(t, tIdx) + '</div>';
     if (necesitaDiag) {
       var fotos = t.fotos || [];
@@ -2318,7 +2498,7 @@
         } else {
           // Tocar un trabajo ya marcado lo saca de la orden (por si se marcó por error).
           var t0 = tallerEstado.tareas[idx];
-          var conDatos = t0.diagnostico || (t0.fotos && t0.fotos.length) || (t0.neumaticos && Object.keys(t0.neumaticos).length);
+          var conDatos = t0.diagnostico || (t0.fotos && t0.fotos.length) || (t0.neumaticos && Object.keys(t0.neumaticos).length) || (t0.niveles && Object.keys(t0.niveles).length);
           if (conDatos && !window.confirm('"' + nombre + '" ya tiene datos cargados (diagnóstico, fotos o %). ¿Sacarlo de la orden igual?')) return;
           tallerEstado.tareas.splice(idx, 1);
         }
@@ -2432,6 +2612,40 @@
           resultados.forEach(function (src) { if (src) t.fotos.push(src); });
           guardarEstadoTaller(true);
         });
+      };
+    });
+    document.querySelectorAll('#taller-tareas-lista .nivel-slider').forEach(function (el) {
+      var k = el.getAttribute('data-nivel'), ti = el.getAttribute('data-tarea-idx');
+      el.oninput = function () {
+        document.getElementById('niv-pct-' + ti + '-' + k).textContent = el.value + '%';
+        document.getElementById('niv-label-' + ti + '-' + k).textContent = labelNivelPct(el.value);
+        el.classList.remove('sin-registrar');
+      };
+      el.onchange = function () {
+        var t = tallerEstado.tareas[Number(ti)]; if (!t) return;
+        t.niveles = t.niveles || {}; t.niveles[k] = t.niveles[k] || {};
+        t.niveles[k].pct = el.value;
+        guardarEstadoTaller(false);
+      };
+    });
+    document.querySelectorAll('#taller-tareas-lista input[data-nivel-foto]').forEach(function (el) {
+      el.onchange = function () {
+        var t = tallerEstado.tareas[Number(el.getAttribute('data-tarea-idx'))]; var k = el.getAttribute('data-nivel-foto');
+        if (!t || !el.files || !el.files[0]) return;
+        comprimirFoto(el.files[0]).then(function (src) {
+          if (!src) return;
+          t.niveles = t.niveles || {}; t.niveles[k] = t.niveles[k] || {};
+          t.niveles[k].foto = src;
+          guardarEstadoTaller(true);
+        });
+      };
+    });
+    document.querySelectorAll('#taller-tareas-lista [data-nivel-foto-quitar]').forEach(function (b) {
+      b.onclick = function () {
+        var t = tallerEstado.tareas[Number(b.getAttribute('data-tarea-idx'))]; var k = b.getAttribute('data-nivel-foto-quitar');
+        if (!t || !t.niveles || !t.niveles[k]) return;
+        delete t.niveles[k].foto;
+        guardarEstadoTaller(true);
       };
     });
     document.querySelectorAll('#taller-tareas-lista [data-pieza-toggle]').forEach(function (b) {
@@ -2669,6 +2883,16 @@
         }).join('') + '</table>';
       })() +
       (filasNeu ? '<table><tr><th>NEUMÁTICOS</th><th>% VIDA ÚTIL</th><th>ESTADO</th></tr>' + filasNeu + '</table>' : '') +
+      (function () {
+        var tn = (b.tareas || []).filter(function (t) { return t.nombre === 'Revisión de niveles' && t.niveles; })[0];
+        if (!tn) return '';
+        var filas = NIVELES.filter(function (p) { var d = tn.niveles[p[0]]; return d && d.pct !== '' && d.pct !== undefined && d.pct !== null; }).map(function (p) {
+          var d = tn.niveles[p[0]];
+          return '<tr><td>' + escapeHtml(p[1]) + '</td><td><div style="position:relative;height:10px;background:#E4DED7;border-radius:5px;margin:3px 0"><div style="position:absolute;left:0;top:0;bottom:0;width:' + Number(d.pct) + '%;background:#D9642E;border-radius:5px"></div></div><div style="display:flex;justify-content:space-between;font-size:9px;color:#777"><span>MIN</span><span>MAX</span></div></td><td>' + escapeHtml(labelNivelPct(d.pct)) + '</td></tr>';
+        }).join('');
+        var fotos = NIVELES.filter(function (p) { return tn.niveles[p[0]] && tn.niveles[p[0]].foto; }).map(function (p) { return { t: p[1], f: tn.niveles[p[0]].foto }; });
+        return (filas ? '<table><tr><th>NIVELES</th><th>CANTIDAD</th><th>ESTADO</th></tr>' + filas + '</table>' : '') + (fotos.length ? bloqueFotosHtml(fotos, 'FOTOS DE LOS NIVELES') : '');
+      })() +
       (hayFrenos ? bloqueFotosHtml([
         { t: 'Disco delantero' + (b.discosDelMm ? ' — ' + b.discosDelMm + ' mm' + (b.discosDelMin ? ' (mín. ' + b.discosDelMin + ')' : '') : ''), f: b.discosDelFoto },
         { t: (b.pastillasTraTipo === 'tambor' ? 'Tambor trasero' : 'Disco trasero') + (b.discosTraMm ? ' — ' + b.discosTraMm + ' mm' + (b.discosTraMin ? (b.pastillasTraTipo === 'tambor' ? ' (máx. ' : ' (mín. ') + b.discosTraMin + ')' : '') : ''), f: b.discosTraFoto },

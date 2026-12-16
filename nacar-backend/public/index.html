@@ -135,6 +135,34 @@
   .patente-badge{font-family:'Oswald',sans-serif;font-weight:600;font-size:18px;letter-spacing:0.04em;
     background:rgba(217,100,46,0.16);border:1px solid var(--glass-border);color:var(--orange-light);
     padding:6px 14px;border-radius:8px;font-variant-numeric:tabular-nums;}
+  /* Filtros de la mantención anterior (16-dic-2026) */
+  .filtro-prev { flex: 0 0 100%; margin: -2px 0 2px 26px; }
+  .filtro-prev-btn, .filtro-prev-todo-btn { font-size: 13px; text-align: left; }
+  .filtros-prev-todo { margin: 0 0 8px; }
+
+  /* Revisión de niveles (16-dic-2026) */
+  .nivel-bloque { padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,0.25); }
+  .nivel-bloque:last-child { border-bottom: none; }
+  .nivel-minmax { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .08em; opacity: .6; margin-top: -2px; }
+  .nivel-slider { width: 100%; }
+  .nivel-slider.sin-registrar { opacity: .45; }
+
+  /* Pendientes y lista de compras (16-dic-2026) */
+  .pend-form textarea { font-family: inherit; font-size: 16px; padding: 12px; border-radius: 12px; border: none; background: #F2EDE8; resize: vertical; }
+  .pend-columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+  .pend-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .pend-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pend-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; border-bottom: 1px solid rgba(128,128,128,0.25); }
+  .pend-item:last-child { border-bottom: none; }
+  .pend-check { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #D9642E; background: transparent; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+  .pend-item.hecho .pend-check { background: #D9642E; }
+  .pend-item.hecho .pend-texto { text-decoration: line-through; opacity: .5; }
+  .pend-cuerpo { flex: 1 1 auto; min-width: 0; }
+  .pend-texto { font-size: 16px; word-break: break-word; }
+  .pend-meta { font-size: 12px; opacity: .65; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pend-pat { background: rgba(217,100,46,.18); color: #D9642E; border-radius: 6px; padding: 1px 7px; font-weight: 700; letter-spacing: .05em; }
+  .pend-del { flex: 0 0 auto; }
+
   /* Patente de un elevador ocupado: botón que abre la orden de trabajo (PDF). */
   button.patente-orden{cursor:pointer;display:inline-block;line-height:1.3;}
   button.patente-orden:hover{background:rgba(217,100,46,0.28);}
@@ -683,6 +711,7 @@
     <button class="tab-btn" id="btn-agenda" type="button">Agenda</button>
     <button class="tab-btn" id="btn-leads" type="button" hidden>Leads <span class="leads-badge" id="leads-badge" hidden>0</span></button>
     <button class="tab-btn" id="btn-taller" type="button">Taller</button>
+    <button class="tab-btn" id="btn-pendientes" type="button">Pendientes</button>
     <button class="tab-btn" id="btn-simulador" type="button">Simulador</button>
     <button class="tab-btn" id="btn-equipo" type="button" hidden>Gestionar equipo</button>
     <button class="tab-btn" id="btn-cotizaciones" type="button" hidden>Cotizaciones</button>
@@ -820,6 +849,36 @@
         <button type="button" class="chip-filtro" data-f="todos">Todos</button>
       </div>
       <div id="leads-lista"><p class="sin-mant">Cargando…</p></div>
+    </section>
+
+    <section id="vista-pendientes" class="vista" hidden>
+      <h2 class="vista-titulo">Pendientes</h2>
+      <p class="lead">Lo que hay que resolver (por ejemplo, piezas por cotizar para una patente) y la lista de compras para cuando salen a comprar. Toca el círculo para tickear.</p>
+      <div class="pend-columnas">
+        <div class="panel">
+          <h3>Por hacer</h3>
+          <div class="pend-form">
+            <div class="pend-chips" id="pend-cats">
+              <button type="button" class="chip-filtro activo" data-cat="Piezas por cotizar">Piezas por cotizar</button>
+              <button type="button" class="chip-filtro" data-cat="Llamar al cliente">Llamar al cliente</button>
+              <button type="button" class="chip-filtro" data-cat="Otro">Otro</button>
+            </div>
+            <input id="pend-patente" type="text" placeholder="Patente (opcional)" maxlength="8" autocapitalize="characters" autocomplete="off" />
+            <input id="pend-texto" type="text" placeholder="Ej: pastillas delanteras y filtro de aire" maxlength="300" />
+            <button class="btn btn-primario" id="pend-agregar" type="button">Agregar</button>
+          </div>
+          <div id="pend-lista"><p class="sin-mant">Cargando…</p></div>
+        </div>
+        <div class="panel">
+          <h3>Lista de compras</h3>
+          <div class="pend-form">
+            <textarea id="compra-texto" rows="2" placeholder="Qué hay que comprar (puedes poner varias cosas, una por línea)" maxlength="2000"></textarea>
+            <button class="btn btn-primario" id="compra-agregar" type="button">Agregar a la lista</button>
+          </div>
+          <div id="compra-lista"><p class="sin-mant">Cargando…</p></div>
+          <button class="btn-texto" id="compra-limpiar" type="button" hidden>Quitar los ya comprados</button>
+        </div>
+      </div>
     </section>
 
     <section id="vista-cotizaciones" class="vista" hidden>
