@@ -1553,7 +1553,7 @@
       '<div id="bahia-hist-' + b.id + '" class="bh-panel"><p class="sin-mant">Cargando historial...</p></div>' +
       (esEspera ? '' : b.listo_en
         ? '<div class="bh-listo"><span>✓ Listo para entregar · desde las ' + horaDeTimestamp(b.listo_en) + '</span><button type="button" id="bahia-deshacer-' + b.id + '">Deshacer</button></div>'
-        : '<button type="button" class="bh-terminar" id="bahia-terminar-' + b.id + '">Terminé — avisar a Andy</button>') +
+        : (bahiaEntregaId ? '' : '<button type="button" class="bh-terminar" id="bahia-terminar-' + b.id + '">Terminé — avisar a Andy</button>')) +
       (!esEspera && bahiaEntregaId ? '<button type="button" class="bh-terminar" id="bahia-sacar-' + b.id + '">' + (b.listo_en ? 'Sacar del elevador → pendiente de entrega' : 'Terminé y sacar del elevador') + '</button>' : '') +
       '<div class="bh-acciones">' +
         '<button class="btn btn-secundario" id="bahia-detalle-' + b.id + '" type="button">Detalle y comentarios</button>' +
