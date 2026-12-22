@@ -1243,22 +1243,35 @@
     api('/bahias').then(function (lista) {
       // La sección "En espera" admite varios autos: cada uno es una tarjeta (con su propio id "e<cita>")
       // y al final queda una tarjeta vacía para dejar otro.
-      var items = [];
+      var items = [], secciones = { entrega: [], espera: [] }; // items = elevadores y patio; secciones = columna lateral
       var bEntrega = lista.filter(function (x) { return x.tipo === 'entrega'; })[0];
       bahiaEntregaId = bEntrega ? bEntrega.id : null;
       lista.forEach(function (b) {
         if (b.tipo !== 'espera' && b.tipo !== 'entrega') { items.push({ b: b }); return; }
+        var destino = secciones[b.tipo];
         var autos = b.autos || [];
         var n = autos.length;
         var tituloSec = b.tipo === 'entrega'
-          ? '<div class="espera-titulo"><h3>Pendiente de entrega</h3><p>Autos ya terminados que salieron del elevador y esperan que el cliente los retire' + (n ? ' · <b>' + n + (n === 1 ? ' auto' : ' autos') + '</b>' : '') + '. Arrastra aquí un auto terminado (o usa «Terminé y sacar») para dejar libre el elevador; se marca como listo y se avisa a Andy.</p></div>'
-          : '<div class="espera-titulo"><h3>En espera</h3><p>Autos que salieron del elevador esperando respuesta, diagnóstico o repuestos' + (n ? ' · <b>' + n + (n === 1 ? ' auto afuera' : ' autos afuera') + '</b>' : '') + '. Arrastra un auto aquí para sacarlo del elevador y no olvidarlo; cada uno cuenta el tiempo que lleva esperando.</p></div>';
-        items.push({ html: tituloSec });
-        autos.forEach(function (a) { items.push({ b: Object.assign({}, b, a, { id: 'e' + a.cita_id, bahia_real: b.id, nombre: b.tipo === 'entrega' ? 'Por entregar' : b.nombre }) }); });
-        items.push({ b: Object.assign({}, b, { vehiculo_id: null, cita_id: null, autos: null }) });
+          ? '<div class="espera-titulo"><h3>Pendiente de entrega</h3><p>Terminados, esperando al cliente' + (n ? ' · <b>' + n + (n === 1 ? ' auto' : ' autos') + '</b>' : '') + '. Arrastra aquí un auto terminado.</p></div>'
+          : '<div class="espera-titulo"><h3>En espera</h3><p>Esperando respuesta, diagnóstico o repuestos' + (n ? ' · <b>' + n + (n === 1 ? ' auto' : ' autos') + '</b>' : '') + '. Cada uno cuenta su tiempo.</p></div>';
+        destino.push({ html: tituloSec });
+        autos.forEach(function (a) { destino.push({ b: Object.assign({}, b, a, { id: 'e' + a.cita_id, bahia_real: b.id, nombre: b.tipo === 'entrega' ? 'Por entregar' : b.nombre }) }); });
+        destino.push({ b: Object.assign({}, b, { vehiculo_id: null, cita_id: null, autos: null }) });
       });
-      cont.innerHTML = items.map(function (it) { return it.html || renderBahiaCard(it.b); }).join('');
-      items.forEach(function (it) { if (it.b) ligarAccionesBahia(it.b); });
+      // En el computador, "Pendiente de entrega" y "En espera" van en una columna a la derecha, siempre a la vista;
+      // en el celular quedan debajo, con atajos arriba para saltar a ellas.
+      function nAutos(s) { return s.filter(function (it) { return it.b && it.b.vehiculo_id; }).length; }
+      function htmlSeccion(id, arr) { return arr.length ? '<div class="tb-seccion" id="' + id + '">' + arr.map(function (it) { return it.html || renderBahiaCard(it.b); }).join('') + '</div>' : ''; }
+      var atajos = '<div class="tb-atajos">' +
+        (secciones.entrega.length ? '<button type="button" data-ir-sec="sec-entrega">📦 Pendiente de entrega (' + nAutos(secciones.entrega) + ')</button>' : '') +
+        (secciones.espera.length ? '<button type="button" data-ir-sec="sec-espera">⏳ En espera (' + nAutos(secciones.espera) + ')</button>' : '') + '</div>';
+      cont.innerHTML = atajos + '<div class="tb-wrap"><div class="tb-principal">' +
+        items.map(function (it) { return renderBahiaCard(it.b); }).join('') + '</div>' +
+        '<div class="tb-lateral">' + htmlSeccion('sec-entrega', secciones.entrega) + htmlSeccion('sec-espera', secciones.espera) + '</div></div>';
+      cont.querySelectorAll('[data-ir-sec]').forEach(function (bt) {
+        bt.onclick = function () { var el = document.getElementById(bt.getAttribute('data-ir-sec')); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      });
+      items.concat(secciones.entrega, secciones.espera).forEach(function (it) { if (it.b) ligarAccionesBahia(it.b); });
       cargarAvisoEntregas();
       ligarArrastreBahias(cont);
       // Las tarjetas recién se acaban de recrear (nuevos <select> vacíos) — si las citas

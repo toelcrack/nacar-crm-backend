@@ -351,6 +351,21 @@
      en vez de pisar al tiempo. Cada tarjeta mide su propio ancho (container query). */
   .bahia-card{container-type:inline-size;}
   .grid-bahias{align-items:start;}
+  .tb-principal{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;align-items:start;}
+  .tb-lateral{margin-top:14px;display:flex;flex-direction:column;gap:18px;}
+  .tb-seccion{display:flex;flex-direction:column;gap:10px;}
+  .tb-seccion .espera-titulo{margin-top:6px;}
+  .tb-atajos{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;}
+  .tb-atajos:empty{display:none;}
+  .tb-atajos button{border:1px solid #F0B999;background:#FFF1E6;color:#8A3A12;border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+  @media (min-width:1000px){
+    .tb-atajos{display:none;}
+    .tb-wrap{display:flex;gap:20px;align-items:flex-start;}
+    .tb-principal{flex:1;min-width:0;}
+    .tb-lateral{flex:none;width:340px;margin-top:0;position:sticky;top:10px;max-height:calc(100vh - 20px);overflow-y:auto;padding:12px;border-radius:16px;background:rgba(217,100,46,.06);border:1px dashed rgba(217,100,46,.45);}
+    .tb-lateral .espera-titulo{border-top:0;padding-top:0;margin-top:0;}
+    .tb-lateral .tb-seccion + .tb-seccion{border-top:2px dashed rgba(217,100,46,.45);padding-top:14px;}
+  }
   @container (max-width:340px){
     .bh-resumen{flex-wrap:wrap;row-gap:2px;}
     .bh-res-elev{order:1;flex:1 1 auto;}
