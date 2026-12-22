@@ -11,6 +11,9 @@ const BAHIAS = [
   { nombre: 'Elevador 4', tipo: 'elevador', orden: 4 },
   { nombre: 'Alineadora', tipo: 'elevador', orden: 5 },
   { nombre: 'Patio', tipo: 'patio', orden: 6 },
+  { nombre: 'En espera 1', tipo: 'espera', orden: 20 },
+  { nombre: 'En espera 2', tipo: 'espera', orden: 21 },
+  { nombre: 'En espera 3', tipo: 'espera', orden: 22 },
 ];
 
 async function main() {

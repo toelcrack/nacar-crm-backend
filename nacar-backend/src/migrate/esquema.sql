@@ -429,3 +429,16 @@ BEGIN
     INSERT INTO bahias (nombre, tipo, orden) VALUES ('Elevador 4', 'elevador', 4);
   END IF;
 END $$;
+
+-- Espacio "En espera" (22-dic-2026): autos que salieron del elevador esperando respuesta del cliente,
+-- un diagnóstico o repuestos. Son bahías de tipo 'espera' (3 lugares; se pueden agregar más).
+DO $$
+BEGIN
+  ALTER TABLE bahias DROP CONSTRAINT IF EXISTS bahias_tipo_check;
+  ALTER TABLE bahias ADD CONSTRAINT bahias_tipo_check CHECK (tipo IN ('elevador','patio','espera'));
+  IF NOT EXISTS (SELECT 1 FROM bahias WHERE tipo = 'espera') THEN
+    INSERT INTO bahias (nombre, tipo, orden) VALUES
+      ('En espera 1', 'espera', 20), ('En espera 2', 'espera', 21), ('En espera 3', 'espera', 22)
+    ON CONFLICT (nombre) DO NOTHING;
+  END IF;
+END $$;

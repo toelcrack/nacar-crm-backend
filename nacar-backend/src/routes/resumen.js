@@ -129,6 +129,12 @@ router.get('/', async (req, res) => {
     const atencion = [];
     bahiasQ.rows.forEach((b) => {
       if (!b.cita_id) return;
+      if (b.tipo === 'espera') {
+        // Autos en espera: se avisa cuando llevan 1 día o más para que no se olviden.
+        const dias = Math.floor((Date.now() - new Date(b.ingresado_raw).getTime()) / 86400000);
+        if (dias >= 1) atencion.push({ ir: 'taller', texto: `<strong>${esc(b.patente)}</strong> lleva ${dias} ${dias === 1 ? 'día' : 'días'} en espera.` });
+        return;
+      }
       // Solo cuentan las horas hábiles del taller (lun–jue 9–18:30, vie 9–18, sáb 10–14).
       b.min_en_taller = minutosHabiles(b.ingresado_raw);
       b.min_listo = b.listo_raw ? minutosHabiles(b.listo_raw) : 0;
@@ -190,9 +196,10 @@ router.get('/', async (req, res) => {
       hora: horaQ.rows[0].hora,
       fecha: horaQ.rows[0].fecha,
       kpi: {
-        ocupadas: bahias.filter((b) => b.ocupada).length,
-        total_bahias: bahias.length,
-        listos: bahias.filter((b) => b.ocupada && b.listo).length,
+        ocupadas: bahias.filter((b) => b.ocupada && b.tipo !== 'espera').length,
+        total_bahias: bahias.filter((b) => b.tipo !== 'espera').length,
+        en_espera: bahias.filter((b) => b.ocupada && b.tipo === 'espera').length,
+        listos: bahias.filter((b) => b.ocupada && b.listo && b.tipo !== 'espera').length,
         citas_hoy: citas.length,
         por_llegar: porLlegar.length,
         entregados: entregQ.rows[0].total,

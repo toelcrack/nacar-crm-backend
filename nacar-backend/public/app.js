@@ -1142,7 +1142,16 @@
     if (!tieneAcceso('taller')) return;
     var cont = document.getElementById('grid-bahias');
     api('/bahias').then(function (lista) {
-      cont.innerHTML = lista.map(renderBahiaCard).join('');
+      var puestoTitulo = false;
+      cont.innerHTML = lista.map(function (b) {
+        var t = '';
+        if (b.tipo === 'espera' && !puestoTitulo) {
+          puestoTitulo = true;
+          var n = lista.filter(function (x) { return x.tipo === 'espera' && x.vehiculo_id; }).length;
+          t = '<div class="espera-titulo"><h3>En espera</h3><p>Autos que salieron del elevador esperando respuesta, diagnóstico o repuestos' + (n ? ' · <b>' + n + (n === 1 ? ' auto afuera' : ' autos afuera') + '</b>' : '') + '. Arrastra un auto aquí para sacarlo del elevador y no olvidarlo.</p></div>';
+        }
+        return t + renderBahiaCard(b);
+      }).join('');
       lista.forEach(function (b) { ligarAccionesBahia(b); });
       ligarArrastreBahias(cont);
       // Las tarjetas recién se acaban de recrear (nuevos <select> vacíos) — si las citas
@@ -1356,7 +1365,7 @@
 
   function renderBahiaCard(b) {
     var ocupada = !!b.vehiculo_id;
-    var tipoTxt = b.tipo === 'patio' ? 'Patio de espera' : 'Elevador';
+    var tipoTxt = b.tipo === 'patio' ? 'Patio de espera' : (b.tipo === 'espera' ? 'Auto en espera' : 'Elevador');
     var header =
       '<div class="bahia-header">' +
         '<div><span class="bahia-nombre">' + escapeHtml(b.nombre) + '</span><br><span class="bahia-tipo">' + tipoTxt + '</span></div>' +
@@ -1371,7 +1380,7 @@
           '<div class="campo"><label for="bahia-pendiente-' + b.id + '">Entrar una cita pendiente de hoy</label>' +
             '<select id="bahia-pendiente-' + b.id + '"><option value="">Cargando...</option></select>' +
           '</div>' +
-          '<div class="acciones-form"><button class="btn btn-primario" id="bahia-ingresar-' + b.id + '" type="button">Ingresar al ' + (b.tipo === 'patio' ? 'patio' : 'elevador') + '</button></div>' +
+          '<div class="acciones-form"><button class="btn btn-primario" id="bahia-ingresar-' + b.id + '" type="button">' + (b.tipo === 'espera' ? 'Dejar en espera' : 'Ingresar al ' + (b.tipo === 'patio' ? 'patio' : 'elevador')) + '</button></div>' +
         '</div>' +
         '<label class="bh-tablero-lbl">📷 Foto del tablero al ingresar (opcional)<input type="file" accept="image/*" id="bahia-tablero-' + b.id + '" style="display:none" /><span class="bh-tablero-ok" id="bahia-tablero-ok-' + b.id + '"></span></label>' +
         '<button type="button" class="bh-sincita" id="bahia-sincita-' + b.id + '">+ Llegó un auto sin cita</button>' +
@@ -1912,7 +1921,7 @@
 
     var cont = document.getElementById('grid-calendario');
     Promise.all([api('/bahias'), api('/citas?desde=' + desde + '&hasta=' + hasta)]).then(function (r) {
-      var bahiasList = r[0], citas = r[1];
+      var bahiasList = r[0].filter(function (b) { return b.tipo !== 'espera'; }), citas = r[1];
       var hoyKey = ymd(new Date());
       // Un auto que está AHORA en un elevador siempre se ve en la agenda de hoy, aunque su cita
       // original sea de otro día u hora (ej. cita agendada otro día que se ingresó hoy).
@@ -4124,7 +4133,7 @@
         '<div class="rs-fecha">' + fechaLarga(d.fecha) + ' · ' + escapeHtml(d.hora) + '</div></div>' +
         '<button type="button" class="rs-refrescar" id="rs-refrescar" aria-label="Actualizar">' + RS_SVG(RS_P.ref, '#fff').replace('width="18" height="18"', 'width="21" height="21"') + '</button></div>' +
       '<div class="rs-kpis">' +
-        rsKpi('rs-k1', RS_P.car, k.ocupadas, 'En el taller', 'de ' + k.total_bahias + ' elevadores', 'taller') +
+        rsKpi('rs-k1', RS_P.car, k.ocupadas, 'En el taller', 'de ' + k.total_bahias + ' elevadores' + (k.en_espera ? ' · ' + k.en_espera + ' en espera' : ''), 'taller') +
         rsKpi('rs-k2', RS_P.ok, k.listos, 'Listos', 'esperando entrega', 'taller') +
         rsKpi('rs-k3', RS_P.cal, k.citas_hoy, 'Citas de hoy', k.por_llegar + ' por llegar', 'agenda') +
         rsKpi('rs-k4', RS_P.box, k.entregados, 'Entregados', k.entregados_sin_cita + (k.entregados_sin_cita === 1 ? ' sin cita previa' : ' sin cita previa')) +
@@ -4138,6 +4147,7 @@
 
     h += '<div>' + rsLabel('Taller ahora', '#A93308', RS_P.pulse) + '<div class="rs-grupo">' +
       d.bahias.map(function (b) {
+        if (!b.ocupada && b.tipo === 'espera') return '';
         if (!b.ocupada) return '<div class="rs-bahia-libre" data-ir="taller" role="button" tabindex="0"><span>' + escapeHtml(b.nombre) + '</span><span style="font-weight:600">Libre</span></div>';
         var cls = b.listo ? 'rs-gr' : 'rs-or';
         var detalle = b.listo
@@ -4146,7 +4156,7 @@
         if (b.tareas_total) detalle += ' · ' + b.tareas_hechas + ' de ' + b.tareas_total + (b.tareas_total === 1 ? ' tarea' : ' tareas');
         return '<div class="rs-bahia ' + cls + '" data-ir="taller" data-bahia="' + b.id + '" role="button" tabindex="0"><div class="rs-barra-estado"></div><div class="rs-bahia-cuerpo">' +
           '<div class="rs-peq">' + escapeHtml(b.nombre) + (b.mecanico ? ' · ' + escapeHtml(b.mecanico) : '') + '</div>' +
-          '<div>' + (b.listo ? rsPill('gr', 'Listo para entregar') : rsPill('or', 'En trabajo')) + '</div>' +
+          '<div>' + (b.tipo === 'espera' ? rsPill('gy', 'En espera') : (b.listo ? rsPill('gr', 'Listo para entregar') : rsPill('or', 'En trabajo'))) + '</div>' +
           '<div style="grid-column:1/3"><span class="rs-placa">' + escapeHtml(b.patente) + '</span><div style="font-size:15px;font-weight:500;margin-top:5px">' + escapeHtml(b.auto || '') + '</div></div>' +
           '<div class="rs-peq" style="grid-column:1/3">' + detalle + '</div></div></div>';
       }).join('') + '</div></div>';
