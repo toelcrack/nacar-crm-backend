@@ -601,7 +601,8 @@
 
   // ---- Autos terminados que esperan entrega (aviso para Andy / quien recibe a los clientes) ----
   function cargarAvisoEntregas() {
-    if (!tieneAcceso('taller') && !tieneAcceso('agenda')) return;
+    // El aviso de autos pendientes de entrega es solo para administradores y quien recibe a los clientes (Andy), no para los mecánicos.
+    if (!puedeVerSimulador()) return;
     return api('/bahias').then(function (lista) {
       var autos = [];
       (Array.isArray(lista) ? lista : []).forEach(function (b) { if (b.tipo === 'entrega') autos = autos.concat(b.autos || []); });
