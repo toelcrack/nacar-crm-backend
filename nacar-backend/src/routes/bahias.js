@@ -34,7 +34,7 @@ const SQL_OCUPACION_ACTUAL = `
   FROM bahias b
   LEFT JOIN LATERAL (
     SELECT * FROM citas c2
-    WHERE c2.bahia_id = b.id AND b.tipo <> 'espera' AND c2.ingresado_en IS NOT NULL AND c2.salida_en IS NULL
+    WHERE c2.bahia_id = b.id AND b.tipo NOT IN ('espera','entrega') AND c2.ingresado_en IS NOT NULL AND c2.salida_en IS NULL
     ORDER BY c2.ingresado_en DESC
     LIMIT 1
   ) c ON true
@@ -55,7 +55,7 @@ const SQL_AUTOS_EN_ESPERA = `
          c.estado_general, c.tareas,
          v.id AS vehiculo_id, v.patente, v.marca, v.modelo, v.anio, v.combustible, COALESCE(cl.nombre, v.cliente_nombre) AS cliente_nombre
   FROM citas c
-  JOIN bahias b ON b.id = c.bahia_id AND b.tipo = 'espera'
+  JOIN bahias b ON b.id = c.bahia_id AND b.tipo IN ('espera','entrega')
   JOIN vehiculos v ON v.id = c.vehiculo_id
   LEFT JOIN clientes cl ON cl.id = v.cliente_id
   WHERE c.ingresado_en IS NOT NULL AND c.salida_en IS NULL
@@ -68,7 +68,7 @@ router.get('/', requireAcceso('taller', 'agenda'), async (req, res) => {
   try {
     const [r, e] = await Promise.all([pool.query(SQL_OCUPACION_ACTUAL), pool.query(SQL_AUTOS_EN_ESPERA)]);
     // La bahía de espera lleva la lista de todos sus autos en "autos".
-    res.json(r.rows.map((x) => (x.tipo === 'espera' ? Object.assign({}, x, { autos: e.rows.filter((a) => a.id === x.id) }) : x)));
+    res.json(r.rows.map((x) => (x.tipo === 'espera' || x.tipo === 'entrega' ? Object.assign({}, x, { autos: e.rows.filter((a) => a.id === x.id) }) : x)));
   } catch (e) {
     // eslint-disable-next-line no-console
     console.error(e);
@@ -92,7 +92,7 @@ router.post('/:id/asignar', requireAcceso('taller'), async (req, res) => {
     const b = await pool.query('SELECT id, tipo FROM bahias WHERE id = $1', [id]);
     if (!b.rows[0]) return res.status(404).json({ error: 'Bahía no encontrada.' });
 
-    const ocupacion = b.rows[0].tipo === 'espera' ? { rows: [] } : await pool.query(
+    const ocupacion = ['espera', 'entrega'].includes(b.rows[0].tipo) ? { rows: [] } : await pool.query(
       `SELECT id FROM citas WHERE bahia_id = $1 AND ingresado_en IS NOT NULL AND salida_en IS NULL
        ORDER BY ingresado_en DESC LIMIT 1`,
       [id]
@@ -179,11 +179,17 @@ router.post('/:id/mover-auto', requireAcceso('taller'), async (req, res) => {
     const a = await enBahia(origen, citaId);
     if (!a.rows[0]) { await cli.query('ROLLBACK'); return res.status(404).json({ error: 'En el elevador de origen ya no hay un auto.' }); }
     // "En espera" admite varios autos: nunca se intercambia, el auto simplemente pasa a la lista.
-    const b = d.rows[0].tipo === 'espera' ? { rows: [] } : await enBahia(destino);
+    const b = ['espera', 'entrega'].includes(d.rows[0].tipo) ? { rows: [] } : await enBahia(destino);
     // Si el destino está ocupado, los dos autos intercambian de lugar (rotar).
+    let recienListo = false;
+    if (d.rows[0].tipo === 'entrega') { // sacar un auto a "Pendiente de entrega" = terminó el servicio
+      const l = await cli.query('UPDATE citas SET listo_en = COALESCE(listo_en, now()) WHERE id = $1 AND listo_en IS NULL RETURNING id', [a.rows[0].id]);
+      recienListo = !!l.rows[0];
+    }
     await cli.query('UPDATE citas SET bahia_id = $1, actualizado_en = now() WHERE id = $2', [destino, a.rows[0].id]);
     if (b.rows[0]) await cli.query('UPDATE citas SET bahia_id = $1, actualizado_en = now() WHERE id = $2', [origen, b.rows[0].id]);
     await cli.query('COMMIT');
+    if (recienListo) { marcarActor(a.rows[0].id, 'listo_por', req.usuario && req.usuario.id); avisarCita('listo', a.rows[0].id, req.usuario); }
     res.json({ ok: true, cita_id: a.rows[0].id, intercambio: !!b.rows[0] });
   } catch (e) {
     await cli.query('ROLLBACK').catch(() => {});

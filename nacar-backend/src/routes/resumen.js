@@ -53,7 +53,7 @@ router.get('/', async (req, res) => {
          ) c ON true
          LEFT JOIN vehiculos v ON v.id = c.vehiculo_id
          LEFT JOIN usuarios u ON u.id = c.ingresado_por
-         WHERE b.tipo <> 'espera'
+         WHERE b.tipo NOT IN ('espera','entrega')
          ORDER BY b.orden ASC, b.id ASC`
       ),
       pool.query(
@@ -98,8 +98,8 @@ router.get('/', async (req, res) => {
       ),
       pool.query(`SELECT to_char(now() AT TIME ZONE ${TZ}, 'HH24:MI') AS hora, ${HOY}::text AS fecha`),
       pool.query(
-        `SELECT c.id AS cita_id, c.tareas, v.patente, v.marca, v.modelo, COALESCE(c.en_espera_desde, c.ingresado_en) AS desde_raw
-         FROM citas c JOIN bahias b ON b.id = c.bahia_id AND b.tipo = 'espera' JOIN vehiculos v ON v.id = c.vehiculo_id
+        `SELECT c.id AS cita_id, b.tipo, c.tareas, v.patente, v.marca, v.modelo, COALESCE(c.en_espera_desde, c.ingresado_en) AS desde_raw
+         FROM citas c JOIN bahias b ON b.id = c.bahia_id AND b.tipo IN ('espera','entrega') JOIN vehiculos v ON v.id = c.vehiculo_id
          WHERE c.ingresado_en IS NOT NULL AND c.salida_en IS NULL
          ORDER BY COALESCE(c.en_espera_desde, c.ingresado_en) ASC, c.id ASC`
       ),
@@ -123,8 +123,8 @@ router.get('/', async (req, res) => {
     esperaQ.rows.forEach((e) => {
       const t = tareasInfo(e.tareas);
       bahias.push({
-        id: 'e' + e.cita_id, nombre: 'En espera', tipo: 'espera', ocupada: true,
-        patente: e.patente, auto: auto(e), mecanico: null, listo: false,
+        id: 'e' + e.cita_id, nombre: e.tipo === 'entrega' ? 'Pendiente de entrega' : 'En espera', tipo: e.tipo, ocupada: true,
+        patente: e.patente, auto: auto(e), mecanico: null, listo: e.tipo === 'entrega',
         espera_txt: txtEspera(minEspera(e.desde_raw)),
         tareas_hechas: t.hechas, tareas_total: t.total,
       });
@@ -148,6 +148,10 @@ router.get('/', async (req, res) => {
     // ---- Requiere atención
     const atencion = [];
     esperaQ.rows.forEach((e) => {
+      if (e.tipo === 'entrega') {
+        if (minutosHabiles(e.desde_raw) >= 240) atencion.push({ ir: 'taller', texto: `<strong>${esc(e.patente)}</strong> está pendiente de entrega hace ${txtEspera(minEspera(e.desde_raw))}.` });
+        return;
+      }
       const dias = Math.floor(minEspera(e.desde_raw) / 1440);
       if (dias >= 1) atencion.push({ ir: 'taller', texto: `<strong>${esc(e.patente)}</strong> lleva ${dias} ${dias === 1 ? 'día' : 'días'} en espera.` });
     });
@@ -214,8 +218,8 @@ router.get('/', async (req, res) => {
       hora: horaQ.rows[0].hora,
       fecha: horaQ.rows[0].fecha,
       kpi: {
-        ocupadas: bahias.filter((b) => b.ocupada && b.tipo !== 'espera').length,
-        total_bahias: bahias.filter((b) => b.tipo !== 'espera').length,
+        ocupadas: bahias.filter((b) => b.ocupada && b.tipo !== 'espera' && b.tipo !== 'entrega').length,
+        total_bahias: bahias.filter((b) => b.tipo !== 'espera' && b.tipo !== 'entrega').length,
         en_espera: bahias.filter((b) => b.ocupada && b.tipo === 'espera').length,
         listos: bahias.filter((b) => b.ocupada && b.listo && b.tipo !== 'espera').length,
         citas_hoy: citas.length,

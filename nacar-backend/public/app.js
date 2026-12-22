@@ -1138,6 +1138,7 @@
   // ---------- Agenda del taller (bahías: elevadores + patio) ----------
   var timerBahiaPatente = {};
 
+  var bahiaEntregaId = null;
   function cargarBahias() {
     if (!tieneAcceso('taller')) return;
     var cont = document.getElementById('grid-bahias');
@@ -1145,12 +1146,17 @@
       // La sección "En espera" admite varios autos: cada uno es una tarjeta (con su propio id "e<cita>")
       // y al final queda una tarjeta vacía para dejar otro.
       var items = [];
+      var bEntrega = lista.filter(function (x) { return x.tipo === 'entrega'; })[0];
+      bahiaEntregaId = bEntrega ? bEntrega.id : null;
       lista.forEach(function (b) {
-        if (b.tipo !== 'espera') { items.push({ b: b }); return; }
+        if (b.tipo !== 'espera' && b.tipo !== 'entrega') { items.push({ b: b }); return; }
         var autos = b.autos || [];
         var n = autos.length;
-        items.push({ html: '<div class="espera-titulo"><h3>En espera</h3><p>Autos que salieron del elevador esperando respuesta, diagnóstico o repuestos' + (n ? ' · <b>' + n + (n === 1 ? ' auto afuera' : ' autos afuera') + '</b>' : '') + '. Arrastra un auto aquí para sacarlo del elevador y no olvidarlo; cada uno cuenta el tiempo que lleva esperando.</p></div>' });
-        autos.forEach(function (a) { items.push({ b: Object.assign({}, b, a, { id: 'e' + a.cita_id, bahia_real: b.id }) }); });
+        var tituloSec = b.tipo === 'entrega'
+          ? '<div class="espera-titulo"><h3>Pendiente de entrega</h3><p>Autos ya terminados que salieron del elevador y esperan que el cliente los retire' + (n ? ' · <b>' + n + (n === 1 ? ' auto' : ' autos') + '</b>' : '') + '. Arrastra aquí un auto terminado (o usa «Terminé y sacar») para dejar libre el elevador; se marca como listo y se avisa a Andy.</p></div>'
+          : '<div class="espera-titulo"><h3>En espera</h3><p>Autos que salieron del elevador esperando respuesta, diagnóstico o repuestos' + (n ? ' · <b>' + n + (n === 1 ? ' auto afuera' : ' autos afuera') + '</b>' : '') + '. Arrastra un auto aquí para sacarlo del elevador y no olvidarlo; cada uno cuenta el tiempo que lleva esperando.</p></div>';
+        items.push({ html: tituloSec });
+        autos.forEach(function (a) { items.push({ b: Object.assign({}, b, a, { id: 'e' + a.cita_id, bahia_real: b.id, nombre: b.tipo === 'entrega' ? 'Por entregar' : b.nombre }) }); });
         items.push({ b: Object.assign({}, b, { vehiculo_id: null, cita_id: null, autos: null }) });
       });
       cont.innerHTML = items.map(function (it) { return it.html || renderBahiaCard(it.b); }).join('');
@@ -1172,15 +1178,15 @@
   // y con el dedo (mantener apretado la tarjeta ~medio segundo y arrastrar).
   function infoCardBahia(id) {
     var el = document.getElementById('bahia-' + id);
-    return { bahia: (el && el.getAttribute('data-bahia-real')) || String(id), cita: (el && el.getAttribute('data-cita')) || null, espera: !!(el && el.hasAttribute('data-espera')) };
+    return { bahia: (el && el.getAttribute('data-bahia-real')) || String(id), cita: (el && el.getAttribute('data-cita')) || null, espera: !!(el && el.hasAttribute('data-espera')), tipo: (el && el.getAttribute('data-tipo')) || '' };
   }
   function moverAutoDeBahia(desde, hasta, destinoOcupado) {
     if (!desde || !hasta || String(desde) === String(hasta)) return;
     var o = infoCardBahia(desde), d = infoCardBahia(hasta);
-    if (o.bahia === d.bahia) return; // de "En espera" a "En espera": ya está ahí
+    if (o.bahia === d.bahia) return; // ya está en esa sección
     api('/bahias/' + o.bahia + '/mover-auto', { method: 'POST', body: { a_bahia_id: Number(d.bahia), cita_id: o.cita ? Number(o.cita) : undefined } })
       .then(function (r) {
-        avisar(r && r.intercambio ? 'Autos intercambiados de lugar.' : (d.espera ? 'Auto puesto en espera.' : 'Auto cambiado de elevador.'));
+        avisar(r && r.intercambio ? 'Autos intercambiados de lugar.' : (d.tipo === 'entrega' ? 'Auto terminado: quedó pendiente de entrega y se avisó a Andy.' : (d.espera ? 'Auto puesto en espera.' : 'Auto cambiado de elevador.')));
         cargarBahias(); cargarCalendarioSemana();
       })
       .catch(function (e) { avisar(e.message || 'No se pudo cambiar de elevador.', true); });
@@ -1373,14 +1379,19 @@
 
   function renderBahiaCard(b) {
     var ocupada = !!b.vehiculo_id;
-    var esEspera = b.tipo === 'espera';
-    var tipoTxt = b.tipo === 'patio' ? 'Patio de espera' : (esEspera ? 'Dejar otro auto en espera' : 'Elevador');
+    var esEntrega = b.tipo === 'entrega';
+    var esEspera = b.tipo === 'espera' || esEntrega; // secciones que admiten varios autos
+    var tipoTxt = b.tipo === 'patio' ? 'Patio de espera' : (esEntrega ? 'Autos terminados' : (esEspera ? 'Dejar otro auto en espera' : 'Elevador'));
     var header =
       '<div class="bahia-header">' +
         '<div><span class="bahia-nombre">' + escapeHtml(b.nombre) + '</span><br><span class="bahia-tipo">' + tipoTxt + '</span></div>' +
         (esEspera ? '' : '<span class="bahia-estado-chip' + (ocupada ? ' ocupada' : '') + '">' + (ocupada ? 'Ocupada' : 'Disponible') + '</span>') +
       '</div>';
 
+    if (!ocupada && esEntrega) {
+      return '<div class="bahia-card" id="bahia-' + b.id + '" data-bahia-id="' + b.id + '" data-tipo="entrega" data-espera="1">' + header +
+        '<p class="bahia-disponible-txt">Arrastra aquí un auto terminado para dejar libre el elevador.</p></div>';
+    }
     if (!ocupada) {
       delete bahiaAbierta[b.id]; // el próximo auto vuelve a empezar plegado
       return '<div class="bahia-card" id="bahia-' + b.id + '" data-bahia-id="' + b.id + '">' + header +
@@ -1421,20 +1432,20 @@
     var tabActual = tabBahia[b.id] || 'ultima';
 
     var abierta = !!bahiaAbierta[b.id];
-    var chipTxt = esEspera ? '⏳ ' + escapeHtml(tiempoEspera(b.en_espera_desde || b.ingresado_en)) : (b.listo_en ? '✓ Listo' : escapeHtml(tiempoDesde(b.ingresado_en)));
-    return '<div class="bahia-card ocupada' + (esEspera ? ' en-espera' : '') + (b.atrasado ? ' atrasado' : '') + (abierta ? ' abierta' : '') + '" id="bahia-' + b.id + '" data-bahia-id="' + b.id + '"' + (esEspera ? ' data-espera="1" data-bahia-real="' + b.bahia_real + '" data-cita="' + b.cita_id + '"' : '') + ' draggable="true">' +
+    var chipTxt = esEspera ? (esEntrega ? '✓ ' : '⏳ ') + escapeHtml(tiempoEspera(b.en_espera_desde || b.ingresado_en)) : (b.listo_en ? '✓ Listo' : escapeHtml(tiempoDesde(b.ingresado_en)));
+    return '<div class="bahia-card ocupada' + (esEspera ? ' en-espera' : '') + (b.atrasado ? ' atrasado' : '') + (abierta ? ' abierta' : '') + '" id="bahia-' + b.id + '" data-bahia-id="' + b.id + '"' + (esEspera ? ' data-espera="1" data-tipo="' + b.tipo + '" data-bahia-real="' + b.bahia_real + '" data-cita="' + b.cita_id + '"' : '') + ' draggable="true">' +
       // Resumen siempre visible (elevador + patente): al tocarlo se despliega o se pliega el detalle.
       '<button type="button" class="bh-resumen" id="bahia-toggle-' + b.id + '" aria-expanded="' + abierta + '">' +
         '<span class="bh-res-elev">' + escapeHtml(b.nombre) + '</span>' +
         '<span class="bh-res-placa">' + escapeHtml(b.patente) + (autoDe(b) ? '<small class="bh-res-auto">' + escapeHtml(autoDe(b)) + '</small>' : '') + '</span>' +
-        '<span class="bahia-estado-chip ' + (b.listo_en && !esEspera ? 'lista' : 'ocupada') + '" title="' + (esEspera ? 'Tiempo que lleva en espera' : 'Tiempo en horario hábil del taller') + '">' + chipTxt + '</span>' +
+        '<span class="bahia-estado-chip ' + ((b.listo_en && !esEspera) || esEntrega ? 'lista' : 'ocupada') + '" title="' + (esEntrega ? 'Tiempo que lleva pendiente de entrega' : esEspera ? 'Tiempo que lleva en espera' : 'Tiempo en horario hábil del taller') + '">' + chipTxt + '</span>' +
         '<span class="bh-res-flecha" aria-hidden="true">▾</span></button>' +
       '<div class="bh-detalle">' +
       '<button type="button" class="bh-patente" id="bahia-orden-' + b.id + '" aria-label="Ver orden de trabajo de ' + escapeHtml(b.patente) + '">' +
         '<span class="bh-patente-txt">' + escapeHtml(b.patente) + '</span><span class="bh-patente-hint">Ver orden<br>de trabajo</span></button>' +
       atrasadoHtml +
       '<div class="bh-auto">' + autoLinea + '</div>' +
-      '<div class="bh-cliente">' + (b.cliente_nombre ? escapeHtml(b.cliente_nombre) + ' · ' : '') + (esEspera ? 'en espera desde ' + fechaHoraEspera(b.en_espera_desde || b.ingresado_en) : 'ingresó a las ' + horaDeTimestamp(b.ingresado_en)) + '</div>' +
+      '<div class="bh-cliente">' + (b.cliente_nombre ? escapeHtml(b.cliente_nombre) + ' · ' : '') + (esEspera ? (esEntrega ? 'pendiente de entrega desde ' : 'en espera desde ') + fechaHoraEspera(b.en_espera_desde || b.ingresado_en) : 'ingresó a las ' + horaDeTimestamp(b.ingresado_en)) + '</div>' +
       tareasHtml + notaHtml +
       '<div class="bh-tabs" role="tablist" aria-label="Información del auto">' +
         '<button type="button" role="tab" class="bh-tab' + (tabActual === 'ultima' ? ' activa' : '') + '" data-bh-tab="ultima" aria-selected="' + (tabActual === 'ultima') + '">Última visita</button>' +
@@ -1444,6 +1455,7 @@
       (esEspera ? '' : b.listo_en
         ? '<div class="bh-listo"><span>✓ Listo para entregar · desde las ' + horaDeTimestamp(b.listo_en) + '</span><button type="button" id="bahia-deshacer-' + b.id + '">Deshacer</button></div>'
         : '<button type="button" class="bh-terminar" id="bahia-terminar-' + b.id + '">Terminé — avisar a Andy</button>') +
+      (!esEspera && bahiaEntregaId ? '<button type="button" class="bh-terminar" id="bahia-sacar-' + b.id + '">' + (b.listo_en ? 'Sacar del elevador → pendiente de entrega' : 'Terminé y sacar del elevador') + '</button>' : '') +
       '<div class="bh-acciones">' +
         '<button class="btn btn-secundario" id="bahia-detalle-' + b.id + '" type="button">Detalle y comentarios</button>' +
         '<button class="btn btn-primario" id="bahia-liberar-' + b.id + '" type="button" data-texto="' + (b.listo_en || esEspera ? 'Entregado' : 'Liberar elevador') + '">' + (b.listo_en || esEspera ? 'Entregado' : 'Liberar elevador') + '</button>' +
@@ -1569,6 +1581,7 @@
   }
 
   function ligarAccionesBahia(b) {
+    if (!b.vehiculo_id && b.tipo === 'entrega') return;
     if (!b.vehiculo_id) {
       var inpTab = document.getElementById('bahia-tablero-' + b.id);
       inpTab.onchange = function () {
@@ -1621,6 +1634,8 @@
       };
     });
     document.getElementById('bahia-liberar-' + b.id).onclick = function (e) { liberarBahia(b.bahia_real || b.id, e.currentTarget, b.tipo === 'espera' ? b.cita_id : null); };
+    var btnSacar = document.getElementById('bahia-sacar-' + b.id);
+    if (btnSacar) btnSacar.onclick = function () { btnSacar.disabled = true; moverAutoDeBahia(b.id, bahiaEntregaId); };
     var btnTerminar = document.getElementById('bahia-terminar-' + b.id);
     if (btnTerminar) btnTerminar.onclick = function () {
       btnTerminar.disabled = true;
@@ -4175,8 +4190,8 @@
         if (!b.ocupada && b.tipo === 'espera') return '';
         if (!b.ocupada) return '<div class="rs-bahia-libre" data-ir="taller" role="button" tabindex="0"><span>' + escapeHtml(b.nombre) + '</span><span style="font-weight:600">Libre</span></div>';
         var cls = b.listo ? 'rs-gr' : 'rs-or';
-        var detalle = b.tipo === 'espera'
-          ? 'Lleva ' + escapeHtml(b.espera_txt) + ' en espera'
+        var detalle = b.tipo === 'espera' || b.tipo === 'entrega'
+          ? (b.tipo === 'entrega' ? 'Pendiente de entrega hace ' : 'Lleva ') + escapeHtml(b.espera_txt) + (b.tipo === 'entrega' ? '' : ' en espera')
           : (b.listo
             ? 'Terminó a las ' + escapeHtml(b.listo_hora)
             : 'Ingresó a las ' + escapeHtml(b.desde));

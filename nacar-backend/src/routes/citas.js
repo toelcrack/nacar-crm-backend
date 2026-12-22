@@ -124,7 +124,7 @@ router.post('/', requireAcceso('agenda_editar'), async (req, res) => {
     if (bahiaId) {
       const b = await pool.query('SELECT id, tipo FROM bahias WHERE id = $1', [bahiaId]);
       if (!b.rows[0]) return res.status(404).json({ error: 'Bahía no encontrada.' });
-      if (ingresarAhora && b.rows[0].tipo !== 'espera') {
+      if (ingresarAhora && !['espera', 'entrega'].includes(b.rows[0].tipo)) {
         const ocupada = await pool.query(
           `SELECT id FROM citas WHERE bahia_id = $1 AND ingresado_en IS NOT NULL AND salida_en IS NULL LIMIT 1`,
           [bahiaId]
@@ -288,7 +288,7 @@ router.post('/:id/ingresar', requireAcceso('taller'), async (req, res) => {
       return res.status(409).json({ error: 'Esta cita quedó marcada como "cliente no llegó" — agenda una cita nueva si llegó después de todo.' });
     }
 
-    const ocupacion = b.rows[0].tipo === 'espera' ? { rows: [] } : await pool.query(
+    const ocupacion = ['espera', 'entrega'].includes(b.rows[0].tipo) ? { rows: [] } : await pool.query(
       `SELECT id FROM citas WHERE bahia_id = $1 AND ingresado_en IS NOT NULL AND salida_en IS NULL
        ORDER BY ingresado_en DESC LIMIT 1`,
       [bahiaId]

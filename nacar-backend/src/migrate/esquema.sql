@@ -439,7 +439,7 @@ DO $$
 DECLARE principal int;
 BEGIN
   ALTER TABLE bahias DROP CONSTRAINT IF EXISTS bahias_tipo_check;
-  ALTER TABLE bahias ADD CONSTRAINT bahias_tipo_check CHECK (tipo IN ('elevador','patio','espera'));
+  ALTER TABLE bahias ADD CONSTRAINT bahias_tipo_check CHECK (tipo IN ('elevador','patio','espera','entrega'));
   SELECT id INTO principal FROM bahias WHERE tipo = 'espera' ORDER BY orden, id LIMIT 1;
   IF principal IS NULL THEN
     INSERT INTO bahias (nombre, tipo, orden) VALUES ('En espera', 'espera', 20) RETURNING id INTO principal;
@@ -456,7 +456,7 @@ END $$;
 
 CREATE OR REPLACE FUNCTION citas_en_espera_desde() RETURNS trigger AS $fn$
 BEGIN
-  IF NEW.bahia_id IS NOT NULL AND (SELECT tipo FROM bahias WHERE id = NEW.bahia_id) = 'espera' THEN
+  IF NEW.bahia_id IS NOT NULL AND (SELECT tipo FROM bahias WHERE id = NEW.bahia_id) IN ('espera','entrega') THEN
     IF TG_OP = 'INSERT' OR OLD.bahia_id IS DISTINCT FROM NEW.bahia_id OR NEW.en_espera_desde IS NULL THEN
       NEW.en_espera_desde := now();
     END IF;
@@ -472,3 +472,8 @@ CREATE TRIGGER trg_citas_en_espera_desde BEFORE INSERT OR UPDATE OF bahia_id ON 
 UPDATE citas SET en_espera_desde = COALESCE(actualizado_en, now())
  WHERE en_espera_desde IS NULL AND ingresado_en IS NOT NULL AND salida_en IS NULL
    AND bahia_id IN (SELECT id FROM bahias WHERE tipo = 'espera');
+
+-- "Pendiente de entrega" (22-dic-2026): autos ya terminados que el mecánico saca del elevador y esperan
+-- que el cliente los retire. Misma idea que En espera: una bahía de tipo 'entrega' que admite varios autos.
+INSERT INTO bahias (nombre, tipo, orden) SELECT 'Pendiente de entrega', 'entrega', 21
+ WHERE NOT EXISTS (SELECT 1 FROM bahias WHERE tipo = 'entrega') ON CONFLICT (nombre) DO NOTHING;
