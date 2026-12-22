@@ -186,9 +186,9 @@ router.get('/:id', async (req, res) => {
   if (req.usuario.rol !== 'admin') return res.json({ vehiculo: v.rows[0], mantenciones: [], historial_oculto: true });
   // Todas las visitas al taller (no solo mantenciones): sirven para reabrir la orden y el informe de cada una.
   const vis = await pool.query(
-    `SELECT c.id, c.fecha, c.hora_inicio, c.ingresado_en, c.salida_en, c.kilometraje, c.nota,
+    `SELECT c.id, c.fecha, c.hora_inicio, c.ingresado_en, c.listo_en, c.salida_en, c.kilometraje, c.nota, c.atrasado, b.nombre AS bahia, u.nombre AS mecanico,
             COALESCE((SELECT array_agg(t->>'nombre') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.tareas) = 'array' THEN c.tareas ELSE '[]'::jsonb END) t), '{}') AS trabajos
-     FROM citas c
+     FROM citas c LEFT JOIN bahias b ON b.id = c.bahia_id LEFT JOIN usuarios u ON u.id = c.ingresado_por
      WHERE c.vehiculo_id = $1 AND COALESCE(c.no_show, false) = false AND (c.ingresado_en IS NOT NULL OR c.fecha <= (now() AT TIME ZONE 'America/Santiago')::date)
      ORDER BY c.fecha DESC, c.hora_inicio DESC, c.id DESC`,
     [id]

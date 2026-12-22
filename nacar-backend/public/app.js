@@ -703,6 +703,67 @@
     }
   }
 
+  // Detalle completo de una visita, dentro de Vehículos (trabajos, frenos, niveles, estado, comentarios, fotos, horas).
+  var visitaDetalleCache = {};
+  function alternarVisitaTodo(vehId, citaId, btn) {
+    var caja = document.getElementById('visita-todo-' + citaId);
+    if (!caja) return;
+    if (!caja.hidden) { caja.hidden = true; btn.textContent = 'Ver todo ▾'; return; }
+    caja.hidden = false; btn.textContent = 'Ocultar ▴';
+    if (visitaDetalleCache[citaId]) { caja.innerHTML = visitaDetalleCache[citaId]; return; }
+    caja.innerHTML = '<p class="sin-mant">Cargando…</p>';
+    var visita = ((detalleCache[vehId] || {}).visitas || []).filter(function (x) { return x.id === citaId; })[0] || {};
+    Promise.all([api('/citas/' + citaId), api('/citas/' + citaId + '/comentarios').catch(function () { return []; })]).then(function (r) {
+      var html = htmlVisitaCompleta(visita, estadoDesdeCita(r[0]), r[1] || []);
+      visitaDetalleCache[citaId] = html;
+      caja.innerHTML = html;
+    }).catch(function (e) { caja.innerHTML = '<p class="sin-mant">' + escapeHtml(e.message || 'No se pudo cargar la visita.') + '</p>'; });
+  }
+  function htmlVisitaCompleta(x, b, comentarios) {
+    function fh(iso) { return iso ? fechaHoraEspera(iso) : ''; }
+    var h = '';
+    var horas = [];
+    if (x.ingresado_en) horas.push('Entró ' + fh(x.ingresado_en) + (x.bahia ? ' (' + escapeHtml(x.bahia) + ')' : ''));
+    if (x.listo_en) horas.push('Listo ' + fh(x.listo_en));
+    if (x.salida_en) horas.push('Entregado ' + fh(x.salida_en));
+    if (horas.length || x.mecanico) h += '<div class="vt-fila"><b>Horas</b>' + horas.join(' · ') + (x.mecanico ? ' · lo tomó ' + escapeHtml(x.mecanico) : '') + '</div>';
+    var tareas = b.tareas || [];
+    if (tareas.length) {
+      h += '<div class="vt-fila"><b>Trabajos</b><ul class="vt-lista">' + tareas.map(function (t) {
+        var ok = t && t.estado === 'realizado', no = t && t.estado === 'no_realizado';
+        var det = t && detalleTarea(t);
+        return '<li>' + (ok ? '✅ ' : no ? '❌ ' : '▫️ ') + escapeHtml(t && t.nombre ? t.nombre : String(t)) +
+          (no ? ' — no se pudo: ' + escapeHtml(t.motivo || 'sin motivo') : '') + (det ? '<small>' + escapeHtml(det) + '</small>' : '') + '</li>';
+      }).join('') + '</ul></div>';
+    }
+    var fr = [];
+    function pct(nombre, v, extra) { if (v !== '' && v !== null && v !== undefined) fr.push(nombre + ' ' + escapeHtml(String(v)) + '%' + (extra || '')); }
+    pct('Pastillas delanteras', b.pastillasDel, (b.pastillasDelReemplazar ? ' · reemplazar' : '') + (b.pastillasDelSensor ? ' · sensor' : ''));
+    pct(b.pastillasTraTipo === 'tambor' ? 'Balatas traseras' : 'Pastillas traseras', b.pastillasTra, (b.pastillasTraReemplazar ? ' · reemplazar' : '') + (b.pastillasTraSensor ? ' · sensor' : ''));
+    pct('Discos delanteros', b.discosDel, b.discosDelRectificar ? ' · rectificar' : '');
+    pct(b.pastillasTraTipo === 'tambor' ? 'Tambores traseros' : 'Discos traseros', b.discosTra, b.discosTraRectificar ? ' · rectificar' : '');
+    if (b.discosDelMm) fr.push('Disco delantero medido ' + escapeHtml(b.discosDelMm) + ' mm' + (b.discosDelMin ? ' (mín. ' + escapeHtml(b.discosDelMin) + ')' : ''));
+    if (b.discosTraMm) fr.push((b.pastillasTraTipo === 'tambor' ? 'Tambor trasero medido ' : 'Disco trasero medido ') + escapeHtml(b.discosTraMm) + ' mm' + (b.discosTraMin ? (b.pastillasTraTipo === 'tambor' ? ' (máx. ' : ' (mín. ') + escapeHtml(b.discosTraMin) + ')' : ''));
+    if (fr.length) h += '<div class="vt-fila"><b>Frenos</b><ul class="vt-lista">' + fr.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></div>';
+    if (b.kilometraje) h += '<div class="vt-fila"><b>Kilometraje</b>' + escapeHtml(Number(b.kilometraje) ? Number(b.kilometraje).toLocaleString('es-CL') : b.kilometraje) + ' km</div>';
+    if (b.estadoGeneral || b.notaEstado) h += '<div class="vt-fila"><b>Estado del auto</b>' + escapeHtml([b.estadoGeneral, b.notaEstado].filter(Boolean).join(' — ')) + '</div>';
+    if (x.nota) h += '<div class="vt-fila"><b>Nota</b>' + escapeHtml(x.nota) + '</div>';
+    if (comentarios.length) {
+      h += '<div class="vt-fila"><b>Comentarios</b><ul class="vt-lista">' + comentarios.map(function (m) {
+        return '<li>' + (m.atrasado ? '⚠️ ' : '') + '<b>' + escapeHtml(m.autor_nombre || '') + '</b> · ' + fh(m.creado_en) + '<small>' + escapeHtml(m.mensaje) + '</small></li>';
+      }).join('') + '</ul></div>';
+    }
+    var fotos = [{ t: 'Tablero al ingresar', f: b.fotoTablero }, { t: 'Disco delantero', f: b.discosDelFoto }, { t: 'Disco trasero', f: b.discosTraFoto }];
+    tareas.forEach(function (t) {
+      if (t && t.niveles) NIVELES.forEach(function (p) { var d = t.niveles[p[0]]; if (d && d.foto) fotos.push({ t: p[1].split(' (')[0], f: d.foto }); });
+    });
+    var conFoto = fotos.filter(function (i) { return i.f; });
+    if (conFoto.length) h += '<div class="vt-fila"><b>Fotos</b><div class="vt-fotos">' + conFoto.map(function (i) {
+      return '<figure><img src="' + i.f + '" alt="' + escapeHtml(i.t) + '" loading="lazy"><figcaption>' + escapeHtml(i.t) + '</figcaption></figure>';
+    }).join('') + '</div></div>';
+    return h || '<p class="sin-mant">Esta visita no tiene más datos registrados.</p>';
+  }
+
   function pintarDetalle(id) {
     var cont = document.getElementById('vcard-detalle-' + id);
     if (!cont) return;
@@ -736,8 +797,10 @@
               return '<li class="visita-item"><div class="visita-info"><b>' + DIAS3[d.getDay()] + ' ' + f[2] + '/' + f[1] + '/' + f[0] + '</b>' +
                 (x.kilometraje ? ' · ' + escapeHtml(x.kilometraje) + ' km' : '') +
                 '<span class="visita-trab">' + escapeHtml(trabajos) + '</span></div>' +
-                '<div class="visita-acc"><button type="button" class="btn-texto" data-visita-informe="' + x.id + '">Informe</button>' +
-                '<button type="button" class="btn-texto" data-visita-orden="' + x.id + '">Orden</button></div></li>';
+                '<div class="visita-acc"><button type="button" class="btn-texto" data-visita-todo="' + x.id + '">Ver todo ▾</button>' +
+                '<button type="button" class="btn-texto" data-visita-informe="' + x.id + '">Informe</button>' +
+                '<button type="button" class="btn-texto" data-visita-orden="' + x.id + '">Orden</button></div>' +
+                '<div class="visita-todo" id="visita-todo-' + x.id + '" hidden></div></li>';
             }).join('') + '</ul>'
           : '<p class="sin-mant">Este auto aún no tiene visitas al taller.</p>');
     }
@@ -752,6 +815,9 @@
       '</div>' +
       '<div id="form-mant-' + id + '" class="panel" style="margin-top:12px" hidden>' + formMantHtml(id, v.combustible) + '</div>';
 
+    cont.querySelectorAll('[data-visita-todo]').forEach(function (b) {
+      b.onclick = function () { alternarVisitaTodo(id, Number(b.getAttribute('data-visita-todo')), b); };
+    });
     cont.querySelectorAll('[data-visita-informe]').forEach(function (b) { b.onclick = function () { abrirInformeDeCita(b.getAttribute('data-visita-informe')); }; });
     cont.querySelectorAll('[data-visita-orden]').forEach(function (b) { b.onclick = function () { abrirOrdenTrabajo(b.getAttribute('data-visita-orden')); }; });
     document.getElementById('btn-toggle-mant-' + id).onclick = function () { mostrarFormMant(id); };
