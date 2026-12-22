@@ -122,9 +122,9 @@ router.post('/', requireAcceso('agenda_editar'), async (req, res) => {
 
   try {
     if (bahiaId) {
-      const b = await pool.query('SELECT id FROM bahias WHERE id = $1', [bahiaId]);
+      const b = await pool.query('SELECT id, tipo FROM bahias WHERE id = $1', [bahiaId]);
       if (!b.rows[0]) return res.status(404).json({ error: 'Bahía no encontrada.' });
-      if (ingresarAhora) {
+      if (ingresarAhora && b.rows[0].tipo !== 'espera') {
         const ocupada = await pool.query(
           `SELECT id FROM citas WHERE bahia_id = $1 AND ingresado_en IS NOT NULL AND salida_en IS NULL LIMIT 1`,
           [bahiaId]
@@ -276,7 +276,7 @@ router.post('/:id/ingresar', requireAcceso('taller'), async (req, res) => {
   if (!bahiaId) return res.status(400).json({ error: 'Falta indicar a qué elevador o patio ingresarlo.' });
 
   try {
-    const b = await pool.query('SELECT id FROM bahias WHERE id = $1', [bahiaId]);
+    const b = await pool.query('SELECT id, tipo FROM bahias WHERE id = $1', [bahiaId]);
     if (!b.rows[0]) return res.status(404).json({ error: 'Bahía no encontrada.' });
 
     const c = await pool.query('SELECT id, ingresado_en, no_show FROM citas WHERE id = $1', [id]);
@@ -288,7 +288,7 @@ router.post('/:id/ingresar', requireAcceso('taller'), async (req, res) => {
       return res.status(409).json({ error: 'Esta cita quedó marcada como "cliente no llegó" — agenda una cita nueva si llegó después de todo.' });
     }
 
-    const ocupacion = await pool.query(
+    const ocupacion = b.rows[0].tipo === 'espera' ? { rows: [] } : await pool.query(
       `SELECT id FROM citas WHERE bahia_id = $1 AND ingresado_en IS NOT NULL AND salida_en IS NULL
        ORDER BY ingresado_en DESC LIMIT 1`,
       [bahiaId]

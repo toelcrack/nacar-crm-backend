@@ -37,7 +37,7 @@ const tareasInfo = (t) => {
 
 router.get('/', async (req, res) => {
   try {
-    const [bahiasQ, citasQ, entregQ, actQ, horaQ] = await Promise.all([
+    const [bahiasQ, citasQ, entregQ, actQ, horaQ, esperaQ] = await Promise.all([
       pool.query(
         `SELECT b.id, b.nombre, b.tipo,
                 c.id AS cita_id, c.tareas, c.listo_en, c.nota,
@@ -53,6 +53,7 @@ router.get('/', async (req, res) => {
          ) c ON true
          LEFT JOIN vehiculos v ON v.id = c.vehiculo_id
          LEFT JOIN usuarios u ON u.id = c.ingresado_por
+         WHERE b.tipo <> 'espera'
          ORDER BY b.orden ASC, b.id ASC`
       ),
       pool.query(
@@ -96,6 +97,12 @@ router.get('/', async (req, res) => {
          ) e ORDER BY ts DESC LIMIT 12`
       ),
       pool.query(`SELECT to_char(now() AT TIME ZONE ${TZ}, 'HH24:MI') AS hora, ${HOY}::text AS fecha`),
+      pool.query(
+        `SELECT c.id AS cita_id, c.tareas, v.patente, v.marca, v.modelo, COALESCE(c.en_espera_desde, c.ingresado_en) AS desde_raw
+         FROM citas c JOIN bahias b ON b.id = c.bahia_id AND b.tipo = 'espera' JOIN vehiculos v ON v.id = c.vehiculo_id
+         WHERE c.ingresado_en IS NOT NULL AND c.salida_en IS NULL
+         ORDER BY COALESCE(c.en_espera_desde, c.ingresado_en) ASC, c.id ASC`
+      ),
     ]);
 
     // ---- Taller ahora
@@ -108,6 +115,19 @@ router.get('/', async (req, res) => {
         desde: b.desde, listo: !!b.listo_en, listo_hora: b.listo_hora,
         tareas_hechas: t.hechas, tareas_total: t.total,
       };
+    });
+
+    // Autos en espera (varios a la vez): cada uno con el tiempo real que lleva esperando.
+    const minEspera = (raw) => Math.max(0, Math.floor((Date.now() - new Date(raw).getTime()) / 60000));
+    const txtEspera = (min) => (min >= 1440 ? `${Math.floor(min / 1440)} ${Math.floor(min / 1440) === 1 ? 'día' : 'días'} ${Math.floor((min % 1440) / 60)} h` : duracion(min));
+    esperaQ.rows.forEach((e) => {
+      const t = tareasInfo(e.tareas);
+      bahias.push({
+        id: 'e' + e.cita_id, nombre: 'En espera', tipo: 'espera', ocupada: true,
+        patente: e.patente, auto: auto(e), mecanico: null, listo: false,
+        espera_txt: txtEspera(minEspera(e.desde_raw)),
+        tareas_hechas: t.hechas, tareas_total: t.total,
+      });
     });
 
     // ---- Citas de hoy
@@ -127,14 +147,12 @@ router.get('/', async (req, res) => {
 
     // ---- Requiere atención
     const atencion = [];
+    esperaQ.rows.forEach((e) => {
+      const dias = Math.floor(minEspera(e.desde_raw) / 1440);
+      if (dias >= 1) atencion.push({ ir: 'taller', texto: `<strong>${esc(e.patente)}</strong> lleva ${dias} ${dias === 1 ? 'día' : 'días'} en espera.` });
+    });
     bahiasQ.rows.forEach((b) => {
       if (!b.cita_id) return;
-      if (b.tipo === 'espera') {
-        // Autos en espera: se avisa cuando llevan 1 día o más para que no se olviden.
-        const dias = Math.floor((Date.now() - new Date(b.ingresado_raw).getTime()) / 86400000);
-        if (dias >= 1) atencion.push({ ir: 'taller', texto: `<strong>${esc(b.patente)}</strong> lleva ${dias} ${dias === 1 ? 'día' : 'días'} en espera.` });
-        return;
-      }
       // Solo cuentan las horas hábiles del taller (lun–jue 9–18:30, vie 9–18, sáb 10–14).
       b.min_en_taller = minutosHabiles(b.ingresado_raw);
       b.min_listo = b.listo_raw ? minutosHabiles(b.listo_raw) : 0;

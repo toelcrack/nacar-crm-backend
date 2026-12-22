@@ -431,14 +431,44 @@ BEGIN
 END $$;
 
 -- Espacio "En espera" (22-dic-2026): autos que salieron del elevador esperando respuesta del cliente,
--- un diagnóstico o repuestos. Son bahías de tipo 'espera' (3 lugares; se pueden agregar más).
+-- un diagnóstico o repuestos. Es UNA sola bahía de tipo 'espera' donde caben todos los autos que
+-- hagan falta (a diferencia de un elevador, que solo admite uno). citas.en_espera_desde guarda
+-- desde cuándo está esperando cada auto (la pone sola el trigger de abajo).
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS en_espera_desde timestamptz;
 DO $$
+DECLARE principal int;
 BEGIN
   ALTER TABLE bahias DROP CONSTRAINT IF EXISTS bahias_tipo_check;
   ALTER TABLE bahias ADD CONSTRAINT bahias_tipo_check CHECK (tipo IN ('elevador','patio','espera'));
-  IF NOT EXISTS (SELECT 1 FROM bahias WHERE tipo = 'espera') THEN
-    INSERT INTO bahias (nombre, tipo, orden) VALUES
-      ('En espera 1', 'espera', 20), ('En espera 2', 'espera', 21), ('En espera 3', 'espera', 22)
-    ON CONFLICT (nombre) DO NOTHING;
+  SELECT id INTO principal FROM bahias WHERE tipo = 'espera' ORDER BY orden, id LIMIT 1;
+  IF principal IS NULL THEN
+    INSERT INTO bahias (nombre, tipo, orden) VALUES ('En espera', 'espera', 20) RETURNING id INTO principal;
   END IF;
+  -- Versión anterior (3 lugares): se juntan todos los autos en la única bahía de espera.
+  UPDATE citas SET bahia_id = principal WHERE bahia_id IN (SELECT id FROM bahias WHERE tipo = 'espera' AND id <> principal);
+  BEGIN
+    DELETE FROM bahias WHERE tipo = 'espera' AND id <> principal;
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  UPDATE bahias SET nombre = 'En espera'
+   WHERE id = principal AND nombre <> 'En espera' AND NOT EXISTS (SELECT 1 FROM bahias WHERE nombre = 'En espera');
 END $$;
+
+CREATE OR REPLACE FUNCTION citas_en_espera_desde() RETURNS trigger AS $fn$
+BEGIN
+  IF NEW.bahia_id IS NOT NULL AND (SELECT tipo FROM bahias WHERE id = NEW.bahia_id) = 'espera' THEN
+    IF TG_OP = 'INSERT' OR OLD.bahia_id IS DISTINCT FROM NEW.bahia_id OR NEW.en_espera_desde IS NULL THEN
+      NEW.en_espera_desde := now();
+    END IF;
+  ELSE
+    NEW.en_espera_desde := NULL;
+  END IF;
+  RETURN NEW;
+END $fn$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_citas_en_espera_desde ON citas;
+CREATE TRIGGER trg_citas_en_espera_desde BEFORE INSERT OR UPDATE OF bahia_id ON citas
+  FOR EACH ROW EXECUTE FUNCTION citas_en_espera_desde();
+-- Autos que ya estaban en espera antes de existir esta columna: se toma su última actualización.
+UPDATE citas SET en_espera_desde = COALESCE(actualizado_en, now())
+ WHERE en_espera_desde IS NULL AND ingresado_en IS NOT NULL AND salida_en IS NULL
+   AND bahia_id IN (SELECT id FROM bahias WHERE tipo = 'espera');
