@@ -9,6 +9,7 @@ const EVENTOS = {
   agendado: 'Agendó un auto',
   ingresado: 'Tomó un auto en el taller',
   listo: 'Terminó un auto (listo para entregar)',
+  por_entregar: 'Dejó un auto pendiente de entrega',
   entregado: 'Entregó un auto',
   confirmacion: 'El cliente respondió la confirmación',
   lead: 'Llega una solicitud de cotización desde la web',
@@ -140,6 +141,7 @@ async function avisarCita(evento, citaId, actor) {
       agendado: { titulo: 'Auto agendado', cuerpo: quien + ' agendó ' + auto + ' para el ' + cuandoTxt(c.fecha, c.hora_inicio) + '.' + conMotivo + (c.futura ? ' Aún sin confirmar: el cliente debe confirmar por WhatsApp.' : ''), url: '/#agenda' },
       ingresado: { titulo: 'Auto en el taller', cuerpo: quien + ' tomó ' + auto + donde + '.' + conMotivo, url: '/#taller' },
       listo: { titulo: 'Auto listo', cuerpo: quien + ' terminó ' + auto + donde + '. Listo para entregar.' + conMotivo, url: '/#taller' },
+      por_entregar: { titulo: 'Pendiente de entrega', cuerpo: quien + ' dejó ' + auto + ' pendiente de entrega. Ya está terminado, hay que avisar al cliente.' + conMotivo, url: '/#agenda' },
       entregado: { titulo: 'Auto entregado', cuerpo: quien + ' entregó ' + auto + '.' + falta, url: '/#taller' },
     }[evento];
     if (!t) return;

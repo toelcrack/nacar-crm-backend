@@ -164,6 +164,7 @@
     chip.textContent = usuario.es_supremo ? 'Administrador supremo' : usuario.rol === 'admin' ? 'Administrador' : 'Mecánico / recepción';
     document.getElementById('btn-resumen').hidden = usuario.rol !== 'admin';
     cargarPendientesMant();
+    cargarAvisoEntregas();
     document.getElementById('btn-taller').hidden = !tieneAcceso('taller');
     document.getElementById('btn-agenda').hidden = !tieneAcceso('agenda');
     document.getElementById('btn-leads').hidden = !tieneAcceso('leads');
@@ -597,6 +598,37 @@
       });
     }).catch(function () {});
   }
+
+  // ---- Autos terminados que esperan entrega (aviso para Andy / quien recibe a los clientes) ----
+  function cargarAvisoEntregas() {
+    if (!tieneAcceso('taller') && !tieneAcceso('agenda')) return;
+    return api('/bahias').then(function (lista) {
+      var autos = [];
+      (Array.isArray(lista) ? lista : []).forEach(function (b) { if (b.tipo === 'entrega') autos = autos.concat(b.autos || []); });
+      var n = autos.length;
+      ['btn-agenda', 'btn-taller'].forEach(function (id) {
+        var btn = document.getElementById(id);
+        if (!btn) return;
+        var base = id === 'btn-agenda' ? 'Agenda' : 'Taller';
+        btn.innerHTML = base + (n ? '<span class="tab-pend" title="Autos pendientes de entrega">📦 ' + n + '</span>' : '');
+      });
+      var caja = document.getElementById('entrega-pendientes');
+      if (!caja) return;
+      if (!n) { caja.hidden = true; caja.innerHTML = ''; return; }
+      caja.hidden = false;
+      caja.innerHTML = '<h3>📦 Pendientes de entrega (' + n + ')</h3>' +
+        '<p>Estos autos ya están terminados y salieron del elevador. Avisa al cliente para que los retire.</p>' +
+        autos.map(function (a) {
+          return '<button type="button" class="mant-pend-fila" data-entrega-cita="' + a.cita_id + '"><strong>' + escapeHtml(a.patente) + '</strong>' +
+            '<span style="flex:1;min-width:0">' + escapeHtml([a.marca, a.modelo].filter(Boolean).join(' ')) + (a.cliente_nombre ? ' · ' + escapeHtml(a.cliente_nombre) : '') + '</span>' +
+            '<span class="pend-chip">📦 ' + escapeHtml(tiempoEspera(a.en_espera_desde || a.listo_en || a.ingresado_en)) + '</span></button>';
+        }).join('');
+      caja.querySelectorAll('[data-entrega-cita]').forEach(function (b) {
+        b.onclick = function () { abrirOrdenTrabajo(Number(b.getAttribute('data-entrega-cita'))); };
+      });
+    }).catch(function () {});
+  }
+  setInterval(function () { if (usuarioActual && !document.hidden) cargarAvisoEntregas(); }, 60000);
 
   function cargarVehiculos() {
     cargarPendientesMant();
@@ -1161,6 +1193,7 @@
       });
       cont.innerHTML = items.map(function (it) { return it.html || renderBahiaCard(it.b); }).join('');
       items.forEach(function (it) { if (it.b) ligarAccionesBahia(it.b); });
+      cargarAvisoEntregas();
       ligarArrastreBahias(cont);
       // Las tarjetas recién se acaban de recrear (nuevos <select> vacíos) — si las citas
       // pendientes ya estaban cargadas de antes, hay que rellenarlas de nuevo ahora que los
@@ -3830,7 +3863,7 @@
               '<option value="editar"' + (u.acceso_agenda && !u.agenda_solo_ver ? ' selected' : '') + '>Ver y editar</option>' +
               '<option value="ver"' + (u.acceso_agenda && u.agenda_solo_ver ? ' selected' : '') + '>Solo ver</option>' +
               '<option value="no"' + (!u.acceso_agenda ? ' selected' : '') + '>Sin acceso</option></select></label>';
-        var AVISOS = [['agendado', 'Agendan un auto'], ['ingresado', 'Toman un auto'], ['listo', 'Terminan un auto'], ['entregado', 'Entregan un auto'], ['confirmacion', 'Cliente responde'], ['lead', 'Llegan leads de la web']];
+        var AVISOS = [['agendado', 'Agendan un auto'], ['ingresado', 'Toman un auto'], ['listo', 'Terminan un auto'], ['por_entregar', 'Dejan un auto pendiente de entrega'], ['entregado', 'Entregan un auto'], ['confirmacion', 'Cliente responde'], ['lead', 'Llegan leads de la web']];
         var avisosHtml = '<div class="avisos-lista">' + AVISOS.map(function (a) {
           return '<label><input type="checkbox" data-aviso="' + a[0] + '" data-uid="' + u.id + '"' + ((u.avisos || []).indexOf(a[0]) >= 0 ? ' checked' : '') + ' /> ' + a[1] + '</label>';
         }).join('') + '</div>' +

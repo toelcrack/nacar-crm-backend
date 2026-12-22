@@ -473,6 +473,13 @@ UPDATE citas SET en_espera_desde = COALESCE(actualizado_en, now())
  WHERE en_espera_desde IS NULL AND ingresado_en IS NOT NULL AND salida_en IS NULL
    AND bahia_id IN (SELECT id FROM bahias WHERE tipo = 'espera');
 
+-- Aviso push 'por_entregar': se activa una sola vez a quienes ya reciben 'listo' (Terminan un auto).
+WITH ins AS (
+  INSERT INTO app_config (clave, valor) VALUES ('por_entregar_avisos', '1') ON CONFLICT DO NOTHING RETURNING 1
+)
+UPDATE usuarios SET avisos = array_append(avisos, 'por_entregar')
+WHERE 'listo' = ANY(avisos) AND EXISTS (SELECT 1 FROM ins) AND NOT ('por_entregar' = ANY(avisos));
+
 -- "Pendiente de entrega" (22-dic-2026): autos ya terminados que el mecánico saca del elevador y esperan
 -- que el cliente los retire. Misma idea que En espera: una bahía de tipo 'entrega' que admite varios autos.
 INSERT INTO bahias (nombre, tipo, orden) SELECT 'Pendiente de entrega', 'entrega', 21

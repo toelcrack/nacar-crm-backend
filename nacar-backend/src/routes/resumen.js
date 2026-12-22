@@ -149,7 +149,7 @@ router.get('/', async (req, res) => {
     const atencion = [];
     esperaQ.rows.forEach((e) => {
       if (e.tipo === 'entrega') {
-        if (minutosHabiles(e.desde_raw) >= 240) atencion.push({ ir: 'taller', texto: `<strong>${esc(e.patente)}</strong> está pendiente de entrega hace ${txtEspera(minEspera(e.desde_raw))}.` });
+        atencion.push({ ir: 'agenda', texto: `<strong>${esc(e.patente)}</strong> está pendiente de entrega hace ${txtEspera(minEspera(e.desde_raw))}: avisa al cliente.` });
         return;
       }
       const dias = Math.floor(minEspera(e.desde_raw) / 1440);

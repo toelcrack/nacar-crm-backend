@@ -189,7 +189,9 @@ router.post('/:id/mover-auto', requireAcceso('taller'), async (req, res) => {
     await cli.query('UPDATE citas SET bahia_id = $1, actualizado_en = now() WHERE id = $2', [destino, a.rows[0].id]);
     if (b.rows[0]) await cli.query('UPDATE citas SET bahia_id = $1, actualizado_en = now() WHERE id = $2', [origen, b.rows[0].id]);
     await cli.query('COMMIT');
-    if (recienListo) { marcarActor(a.rows[0].id, 'listo_por', req.usuario && req.usuario.id); avisarCita('listo', a.rows[0].id, req.usuario); }
+    if (recienListo) marcarActor(a.rows[0].id, 'listo_por', req.usuario && req.usuario.id);
+    // Aviso propio para quien recibe a los clientes (Andy): el auto quedó terminado y esperando entrega.
+    if (d.rows[0].tipo === 'entrega') avisarCita('por_entregar', a.rows[0].id, req.usuario);
     res.json({ ok: true, cita_id: a.rows[0].id, intercambio: !!b.rows[0] });
   } catch (e) {
     await cli.query('ROLLBACK').catch(() => {});
