@@ -47,7 +47,11 @@ async function resolverClienteId({ clienteId, clienteNombre, clienteCorreo, clie
   if (!clienteIdActual) {
     let existente = null;
     if (telefono) {
-      const t = await pool.query('SELECT id FROM clientes WHERE telefono = $1 ORDER BY id LIMIT 2', [telefono]);
+      // Se compara por los últimos 8 dígitos, así "+56 9 8183 6269" y "981836269" son el mismo número.
+      const dig = telefono.replace(/\D/g, '');
+      const t = dig.length >= 8
+        ? await pool.query("SELECT id FROM clientes WHERE RIGHT(regexp_replace(COALESCE(telefono,''), '[^0-9]', '', 'g'), 8) = $1 ORDER BY id LIMIT 2", [dig.slice(-8)])
+        : await pool.query('SELECT id FROM clientes WHERE telefono = $1 ORDER BY id LIMIT 2', [telefono]);
       if (t.rows.length === 1) existente = t.rows[0].id;
     }
     if (!existente && nombre && !correo) {

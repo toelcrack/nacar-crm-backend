@@ -1193,7 +1193,103 @@
     }).catch(function (e) { avisar(e.message || 'No se pudo eliminar.', true); });
   }
 
+  // ---------- Buscador de clientes existentes (para no duplicar clientes) ----------
+  // Se pone encima de los campos Nombre/Correo/WhatsApp de un formulario de auto nuevo.
+  //  - Buscar y elegir un cliente rellena sus datos y el auto queda ligado a ESE cliente (se manda clienteId).
+  //  - Si no se elige ninguno pero lo que se escribe se parece a un cliente existente (mismo teléfono, correo o
+  //    nombre), aparece un aviso "¿Es este cliente?" para usarlo en vez de crear uno repetido.
+  var buscadoresCliente = {};
+  function ligarBuscadorCliente(clave, ids) {
+    var elNombre = document.getElementById(ids.nombre), elCorreo = document.getElementById(ids.correo), elTel = document.getElementById(ids.telefono);
+    if (!elNombre || !elCorreo || !elTel) return null;
+    var campos = [elNombre, elCorreo, elTel];
+    var anterior = document.getElementById('cli-bus-' + clave);
+    if (anterior) anterior.parentNode.removeChild(anterior);
+    var caja = document.createElement('div');
+    caja.id = 'cli-bus-' + clave;
+    caja.className = 'cli-bus';
+    caja.innerHTML =
+      '<label for="cli-bus-q-' + clave + '">¿Ya es cliente? Búscalo y se rellenan sus datos</label>' +
+      '<input id="cli-bus-q-' + clave + '" type="text" placeholder="Nombre, correo o teléfono del cliente..." autocomplete="off" />' +
+      '<div class="cli-bus-res" hidden></div>' +
+      '<div class="cli-bus-elegido" hidden></div>' +
+      '<div class="cli-bus-aviso" hidden></div>';
+    var filaCampos = elNombre.closest('.grid-2') || elNombre.closest('.campo');
+    filaCampos.parentNode.insertBefore(caja, filaCampos);
+    var q = caja.querySelector('input'), res = caja.querySelector('.cli-bus-res'), elegido = caja.querySelector('.cli-bus-elegido'), aviso = caja.querySelector('.cli-bus-aviso');
+    var estado = { clienteId: null }, timer = null, timerAviso = null;
+    function autosTxt(c) { return c.vehiculos_count ? ' · ' + c.vehiculos_count + (c.vehiculos_count === 1 ? ' auto' : ' autos') : ''; }
+    function filaCliente(c) {
+      return '<button type="button" class="cli-bus-fila" data-cli="' + c.id + '"><strong>' + escapeHtml(c.nombre) + '</strong>' +
+        '<span>' + escapeHtml([c.telefono, c.correo].filter(Boolean).join(' · ')) + autosTxt(c) + '</span></button>';
+    }
+    function elegir(c) {
+      estado.clienteId = c.id;
+      elNombre.value = c.nombre || ''; elCorreo.value = c.correo || ''; elTel.value = c.telefono || '';
+      campos.forEach(function (e) { e.disabled = true; });
+      res.hidden = true; aviso.hidden = true; q.value = ''; q.hidden = true; caja.querySelector('label').hidden = true;
+      elegido.hidden = false;
+      elegido.innerHTML = '✔ Cliente existente: <strong>' + escapeHtml(c.nombre) + '</strong>' + escapeHtml(autosTxt(c)) +
+        ' · el auto quedará con este mismo cliente. <button type="button" class="btn-texto" data-quitar>Quitar</button>';
+      elegido.querySelector('[data-quitar]').onclick = function () { liberar(true); };
+    }
+    function liberar(limpiar) {
+      estado.clienteId = null;
+      campos.forEach(function (e) { e.disabled = false; if (limpiar) e.value = ''; });
+      elegido.hidden = true; elegido.innerHTML = ''; q.hidden = false; caja.querySelector('label').hidden = false;
+      res.hidden = true; aviso.hidden = true;
+    }
+    function ligarFilas(cont, lista) {
+      cont.querySelectorAll('[data-cli]').forEach(function (b) {
+        b.onclick = function () { var c = lista.filter(function (x) { return String(x.id) === b.getAttribute('data-cli'); })[0]; if (c) elegir(c); };
+      });
+    }
+    q.oninput = function () {
+      clearTimeout(timer);
+      var t = q.value.trim();
+      if (t.length < 2) { res.hidden = true; return; }
+      timer = setTimeout(function () {
+        api('/clientes?q=' + encodeURIComponent(t)).then(function (lista) {
+          res.hidden = false;
+          res.innerHTML = lista.length ? lista.map(filaCliente).join('') : '<p class="sin-mant">No hay clientes con ese dato: completa los datos de abajo para crear uno nuevo.</p>';
+          ligarFilas(res, lista);
+        }).catch(function () {});
+      }, 250);
+    };
+    // Aviso de posible duplicado mientras se escribe a mano.
+    function revisarParecidos() {
+      if (estado.clienteId) return;
+      clearTimeout(timerAviso);
+      timerAviso = setTimeout(function () {
+        var tel = elTel.value.replace(/\D/g, ''), correo = elCorreo.value.trim(), nombre = elNombre.value.trim();
+        var consultas = [];
+        if (tel.length >= 8) consultas.push(tel.slice(-8));
+        if (correo.indexOf('@') > 0) consultas.push(correo);
+        if (nombre.length >= 4 && nombre.indexOf(' ') > 0) consultas.push(nombre);
+        if (!consultas.length) { aviso.hidden = true; return; }
+        Promise.all(consultas.map(function (t) { return api('/clientes?q=' + encodeURIComponent(t)).catch(function () { return []; }); })).then(function (rs) {
+          var vistos = {}, lista = [];
+          rs.forEach(function (r) { r.forEach(function (c) { if (!vistos[c.id]) { vistos[c.id] = 1; lista.push(c); } }); });
+          if (!lista.length || estado.clienteId) { aviso.hidden = true; return; }
+          aviso.hidden = false;
+          aviso.innerHTML = '<p>⚠️ Ya existe' + (lista.length === 1 ? ' un cliente parecido' : 'n clientes parecidos') + '. Si es el mismo, úsalo para no duplicarlo:</p>' + lista.slice(0, 4).map(filaCliente).join('');
+          ligarFilas(aviso, lista);
+        });
+      }, 500);
+    }
+    campos.forEach(function (e) { e.addEventListener('input', revisarParecidos); });
+    var api_ = {
+      clienteId: function () { return estado.clienteId; },
+      reset: function () { liberar(true); q.value = ''; },
+    };
+    buscadoresCliente[clave] = api_;
+    return api_;
+  }
+  function clienteIdElegido(clave) { var b = buscadoresCliente[clave]; return b ? b.clienteId() : null; }
+
   // ---------- Nuevo vehículo ----------
+  ligarBuscadorCliente('vehiculo', { nombre: 'f-cliente', correo: 'f-correo', telefono: 'f-telefono' });
+  ligarBuscadorCliente('cita', { nombre: 'cita-nv-cliente', correo: 'cita-nv-correo', telefono: 'cita-nv-telefono' });
   function resetSelectMarcaNueva() {
     document.getElementById('f-marca').innerHTML = opcionesSelect(marcasCache, '', '+ Agregar marca nueva...');
     document.getElementById('f-marca-nueva').hidden = true;
@@ -1208,6 +1304,7 @@
   document.getElementById('btn-cancelar-vehiculo').onclick = ocultarFormVehiculo;
   function ocultarFormVehiculo() {
     document.getElementById('form-vehiculo-wrap').hidden = true;
+    if (buscadoresCliente.vehiculo) buscadoresCliente.vehiculo.reset();
     ['f-patente', 'f-modelo', 'f-anio', 'f-cliente', 'f-correo', 'f-telefono'].forEach(function (id) {
       document.getElementById(id).value = '';
     });
@@ -1222,6 +1319,7 @@
         modelo: document.getElementById('f-modelo').value.trim(),
         anio: document.getElementById('f-anio').value.trim(),
         combustible: document.getElementById('f-combustible').value,
+        clienteId: clienteIdElegido('vehiculo') || undefined,
         clienteNombre: document.getElementById('f-cliente').value.trim(),
         clienteCorreo: document.getElementById('f-correo').value.trim(),
         clienteTelefono: document.getElementById('f-telefono').value.trim(),
@@ -3285,6 +3383,7 @@
       document.getElementById('cita-nv-anio').value = '';
       document.getElementById('cita-nv-combustible').value = 'bencina';
       document.getElementById('cita-nv-motor').value = '';
+      if (buscadoresCliente.cita) buscadoresCliente.cita.reset();
       document.getElementById('cita-nv-cliente').value = '';
       document.getElementById('cita-nv-correo').value = '';
       document.getElementById('cita-nv-telefono').value = '';
@@ -3638,6 +3737,7 @@
               anio: document.getElementById('cita-nv-anio').value.trim(),
               combustible: document.getElementById('cita-nv-combustible').value,
               motor: document.getElementById('cita-nv-motor').value.trim(),
+              clienteId: clienteIdElegido('cita') || undefined,
               clienteNombre: document.getElementById('cita-nv-cliente').value.trim(),
               clienteCorreo: document.getElementById('cita-nv-correo').value.trim(),
               clienteTelefono: document.getElementById('cita-nv-telefono').value.trim(),
@@ -3848,6 +3948,7 @@
         cargarVehiculos();
       };
     } else {
+      ligarBuscadorCliente('sim', { nombre: 'sim-reg-cliente', correo: 'sim-reg-correo', telefono: 'sim-reg-telefono' });
       document.getElementById('btn-sim-registrar').onclick = function () { registrarVehiculoIdentificado(v); };
     }
   }
@@ -3867,6 +3968,7 @@
       combustible: v.combustible || 'bencina',
       motor: v.motor || '',
       vin: v.vin || '',
+      clienteId: clienteIdElegido('sim') || undefined,
       clienteNombre: elCliente ? elCliente.value.trim() : '',
       clienteCorreo: elCorreo ? elCorreo.value.trim() : '',
       clienteTelefono: document.getElementById('sim-reg-telefono') ? document.getElementById('sim-reg-telefono').value.trim() : '',
