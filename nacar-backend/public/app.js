@@ -818,6 +818,12 @@
       '</div>' +
       '<div id="form-mant-' + id + '" class="panel" style="margin-top:12px" hidden>' + formMantHtml(id, v.combustible) + '</div>';
 
+    cont.querySelectorAll('.btn-informe-mant').forEach(function (b) {
+      b.onclick = function () {
+        var m = data.mantenciones.filter(function (x) { return String(x.id) === b.getAttribute('data-m'); })[0];
+        if (m) abrirVisorDoc(construirInformeMantencion(m, v));
+      };
+    });
     cont.querySelectorAll('[data-visita-todo]').forEach(function (b) {
       b.onclick = function () { alternarVisitaTodo(id, Number(b.getAttribute('data-visita-todo')), b); };
     });
@@ -970,6 +976,7 @@
 
     var acciones = (usuarioActual.rol === 'admin' && !soloLectura)
       ? '<div class="mant-acciones">' +
+          '<button class="btn-texto btn-informe-mant" type="button" data-m="' + m.id + '">Ver informe</button>' +
           '<button class="btn-texto btn-editar-mant" type="button" data-m="' + m.id + '">Editar</button>' +
           '<button class="btn-texto btn-eliminar-mant" type="button" data-m="' + m.id + '">Eliminar</button>' +
         '</div>'
@@ -3040,6 +3047,38 @@
   }
 
   // Reabre el informe de una visita antigua (desde Vehículos).
+  // Informe de una mantención registrada a mano (las antiguas, que no pasaron por una orden del Taller).
+  function construirInformeMantencion(m, v) {
+    var logoEl = document.getElementById('logo-header');
+    var logoSrc = logoEl ? logoEl.src : '';
+    var comb = v.combustible === 'diesel' ? 'Petróleo (diésel)' : 'Bencina';
+    var f = String(m.fecha).slice(0, 10).split('-');
+    var fechaTxt = f.length === 3 ? f[2] + '/' + f[1] + '/' + f[0] : '—';
+    function cod(nombre, usado, codigo) { return usado ? '<tr><td>' + nombre + '</td><td>Cambiado' + (codigo ? ' · código ' + escapeHtml(codigo) : '') + '</td></tr>' : ''; }
+    var filas =
+      (m.aceite ? '<tr><td>Aceite de motor</td><td>' + escapeHtml(m.aceite) + (m.litros ? ' · ' + escapeHtml(m.litros) : '') + '</td></tr>' : '') +
+      cod('Filtro de aceite', m.filtro_aceite, m.filtro_aceite_codigo) +
+      cod('Filtro de aire', m.filtro_aire, m.filtro_aire_codigo) +
+      cod('Filtro de polen', m.filtro_polen, m.filtro_polen_codigo) +
+      cod(labelCombustible(v.combustible), m.filtro_combustible, m.filtro_combustible_codigo);
+    return '<!doctype html><html><head><meta charset="utf-8"><title>Mantención ' + escapeHtml(v.patente || '') + '</title><style>' +
+      'body{font-family:Arial,Helvetica,sans-serif;color:#141413;margin:40px;font-size:13px;}h1{font-size:22px;margin:0 0 4px;}' +
+      '.top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:20px;}' +
+      '.marca-taller{text-align:right;font-size:12px;line-height:1.5;}.marca-taller img{height:46px;margin-bottom:6px;}.marca-taller strong{font-size:14px;display:block;}' +
+      '.datos{margin-bottom:14px;line-height:1.7;}table{border-collapse:collapse;width:100%;margin-bottom:16px;font-size:12px;}td,th{border:1px solid #333;padding:5px 8px;text-align:left;}' +
+      '.obs-box{border:1px solid #333;padding:12px 16px;}.obs-box h3{margin:0 0 8px;font-size:13px;}' +
+      '@media print{.no-print{display:none;}}</style></head><body>' +
+      '<div class="top"><div><h1>INFORME DE MANTENCIÓN</h1></div><div class="marca-taller">' +
+        (logoSrc ? '<img src="' + logoSrc + '" alt="Nacar">' : '') +
+        '<strong>NACAR AUTOMOTRIZ</strong>Camino San Alberto Hurtado 1630, Padre Hurtado<br>+56 9 8183 6269<br>tallernacarautomotriz.cl</div></div>' +
+      '<div class="datos"><b>Patente:</b> ' + escapeHtml(v.patente || '—') + ' &nbsp; <b>Vehículo:</b> ' + escapeHtml([v.marca, v.modelo, v.anio].filter(Boolean).join(' ') || '—') +
+        '<br><b>Cliente:</b> ' + escapeHtml(m.dueno_nombre || v.cliente_nombre || '—') + ' &nbsp; <b>Combustible:</b> ' + comb + (m.motor ? ' &nbsp; <b>Motor:</b> ' + escapeHtml(m.motor) : '') +
+        '<br><b>Fecha:</b> ' + fechaTxt + ' &nbsp; <b>Kilometraje:</b> ' + (m.km ? Number(m.km).toLocaleString('es-CL') + ' km' : '—') + (m.tecnico ? ' &nbsp; <b>Técnico:</b> ' + escapeHtml(m.tecnico) : '') + '</div>' +
+      (filas ? '<table><tr><th style="width:35%">Repuesto / insumo</th><th>Detalle</th></tr>' + filas + '</table>' : '') +
+      (m.notas ? '<div class="obs-box"><h3>Observaciones</h3>' + escapeHtml(m.notas) + '</div>' : '') +
+      '</body></html>';
+  }
+
   function abrirInformeDeCita(citaId) {
     abrirVisorDoc('<p style="font-family:Arial;margin:40px;">Cargando informe…</p>');
     api('/citas/' + citaId).then(function (c) {
