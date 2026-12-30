@@ -484,3 +484,8 @@ WHERE 'listo' = ANY(avisos) AND EXISTS (SELECT 1 FROM ins) AND NOT ('por_entrega
 -- que el cliente los retire. Misma idea que En espera: una bahía de tipo 'entrega' que admite varios autos.
 INSERT INTO bahias (nombre, tipo, orden) SELECT 'Pendiente de entrega', 'entrega', 21
  WHERE NOT EXISTS (SELECT 1 FROM bahias WHERE tipo = 'entrega') ON CONFLICT (nombre) DO NOTHING;
+
+-- Dueño del auto al momento de cada mantención (30-dic-2026): así el historial muestra de quién era
+-- el auto aunque después se venda y cambie de dueño. Las mantenciones antiguas toman el dueño actual.
+ALTER TABLE mantenciones ADD COLUMN IF NOT EXISTS cliente_id INTEGER REFERENCES clientes(id);
+UPDATE mantenciones m SET cliente_id = v.cliente_id FROM vehiculos v WHERE v.id = m.vehiculo_id AND m.cliente_id IS NULL AND v.cliente_id IS NOT NULL;

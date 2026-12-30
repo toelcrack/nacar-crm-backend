@@ -174,8 +174,9 @@ router.get('/:id', async (req, res) => {
   );
   if (!v.rows[0]) return res.status(404).json({ error: 'Vehículo no encontrado.' });
   const m = await pool.query(
-    `SELECT mant.*, uc.nombre AS creado_por_nombre, ue.nombre AS editado_por_nombre
+    `SELECT mant.*, uc.nombre AS creado_por_nombre, ue.nombre AS editado_por_nombre, cd.nombre AS dueno_nombre
      FROM mantenciones mant
+     LEFT JOIN clientes cd ON cd.id = mant.cliente_id
      LEFT JOIN usuarios uc ON uc.id = mant.creado_por
      LEFT JOIN usuarios ue ON ue.id = mant.editado_por
      WHERE mant.vehiculo_id = $1
@@ -214,8 +215,9 @@ router.get('/:id/historial-taller', requireAcceso('taller'), async (req, res) =>
     if (!e.rows[0]) return res.status(403).json({ error: 'Solo se puede ver el historial de un auto que está en el taller o con cita hoy.' });
   }
   const m = await pool.query(
-    `SELECT mant.*, uc.nombre AS creado_por_nombre, ue.nombre AS editado_por_nombre
+    `SELECT mant.*, uc.nombre AS creado_por_nombre, ue.nombre AS editado_por_nombre, cd.nombre AS dueno_nombre
      FROM mantenciones mant
+     LEFT JOIN clientes cd ON cd.id = mant.cliente_id
      LEFT JOIN usuarios uc ON uc.id = mant.creado_por
      LEFT JOIN usuarios ue ON ue.id = mant.editado_por
      WHERE mant.vehiculo_id = $1
@@ -321,8 +323,8 @@ router.post('/:id/mantenciones', async (req, res) => {
       (vehiculo_id, fecha, km, tecnico, costo, motor, aceite, litros,
        filtro_aire, filtro_aire_codigo, filtro_polen, filtro_polen_codigo,
        filtro_aceite, filtro_aceite_codigo, filtro_combustible, filtro_combustible_codigo,
-       notas, creado_por)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+       notas, creado_por, cliente_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,(SELECT cliente_id FROM vehiculos WHERE id = $1))
      RETURNING *`,
     [
       vehiculoId,

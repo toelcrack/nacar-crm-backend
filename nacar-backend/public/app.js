@@ -734,7 +734,8 @@
         var ok = t && t.estado === 'realizado', no = t && t.estado === 'no_realizado';
         var det = t && detalleTarea(t);
         return '<li>' + (ok ? '✅ ' : no ? '❌ ' : '▫️ ') + escapeHtml(t && t.nombre ? t.nombre : String(t)) +
-          (no ? ' — no se pudo: ' + escapeHtml(t.motivo || 'sin motivo') : '') + (det ? '<small>' + escapeHtml(det) + '</small>' : '') + '</li>';
+          (no ? ' — no se pudo: ' + escapeHtml(t.motivo || 'sin motivo') : '') + (det ? '<small>' + escapeHtml(det) + '</small>' : '') +
+          (t && t.diagnostico ? '<small>📝 ' + escapeHtml(t.diagnostico) + '</small>' : '') + '</li>';
       }).join('') + '</ul></div>';
     }
     var fr = [];
@@ -756,6 +757,7 @@
     }
     var fotos = [{ t: 'Tablero al ingresar', f: b.fotoTablero }, { t: 'Disco delantero', f: b.discosDelFoto }, { t: 'Disco trasero', f: b.discosTraFoto }];
     tareas.forEach(function (t) {
+      if (t && Array.isArray(t.fotos)) t.fotos.forEach(function (src, n) { fotos.push({ t: (t.nombre || 'Trabajo') + ' — foto ' + (n + 1), f: src }); });
       if (t && t.niveles) NIVELES.forEach(function (p) { var d = t.niveles[p[0]]; if (d && d.foto) fotos.push({ t: p[1].split(' (')[0], f: d.foto }); });
     });
     var conFoto = fotos.filter(function (i) { return i.f; });
@@ -960,6 +962,7 @@
     var linea2 = [];
     if (m.motor) linea2.push('Motor: ' + escapeHtml(m.motor));
     if (m.km) linea2.push(Number(m.km).toLocaleString('es-CL') + ' km');
+    if (m.dueno_nombre) linea2.push('Dueño: ' + escapeHtml(m.dueno_nombre));
     if (m.tecnico) linea2.push('Técnico: ' + escapeHtml(m.tecnico));
     if (m.costo) linea2.push('$' + Number(m.costo).toLocaleString('es-CL'));
     linea2.push('Registrado por ' + escapeHtml(m.creado_por_nombre || '—') + ' el ' + fechaHoraBonita(m.creado_en));
@@ -1768,11 +1771,11 @@
         (tiles.length ? '<div class="bh-label">Lo que usamos la última vez</div><div class="bh-tiles">' + tiles.map(function (t) {
           return '<div class="bh-tile"><small>' + escapeHtml(t[0]) + '</small><b>' + escapeHtml(t[1]) + '</b>' + (t[2] ? '<small>' + escapeHtml(t[2]) + '</small>' : '') + '</div>';
         }).join('') + '</div>' : '') +
-        (m.tecnico || m.notas ? '<div class="bh-det">' + escapeHtml([m.tecnico ? 'Técnico: ' + m.tecnico : '', m.notas || ''].filter(Boolean).join(' · ')) + '</div>' : '');
+        (m.tecnico || m.notas || m.dueno_nombre ? '<div class="bh-det">' + escapeHtml([m.dueno_nombre ? 'Dueño: ' + m.dueno_nombre : '', m.tecnico ? 'Técnico: ' + m.tecnico : '', m.notas || ''].filter(Boolean).join(' · ')) + '</div>' : '');
     } else {
       cont.innerHTML = '<ul class="bh-linea">' + lista.map(function (m) {
         var chips = chipsMantencion(m, b.combustible);
-        var det = [m.tecnico ? 'Técnico: ' + m.tecnico : '', m.notas || ''].filter(Boolean).join(' · ');
+        var det = [m.dueno_nombre ? 'Dueño: ' + m.dueno_nombre : '', m.tecnico ? 'Técnico: ' + m.tecnico : '', m.notas || ''].filter(Boolean).join(' · ');
         return '<li><span class="bh-punto"></span><div class="bh-item">' +
           '<div class="bh-item-top"><b>' + escapeHtml(fechaCorta(m.fecha)) + '</b>' + (m.km ? '<span>' + Number(m.km).toLocaleString('es-CL') + ' km</span>' : '') + '</div>' +
           (chips.length ? '<div class="bh-chips">' + chips.map(function (c) { return '<span>' + escapeHtml(c) + '</span>'; }).join('') + '</div>' : '') +
@@ -2668,20 +2671,28 @@
     bloque += renderPiezasTren(t, tIdx);
     if (t.nombre === 'Revisión de niveles') bloque += renderNivelesTarea(t, tIdx);
     if (TAREAS_CON_RUEDAS.indexOf(t.nombre) !== -1) bloque += '<div class="tarea-diagnostico">' + renderRuedasSvg(t, tIdx) + '</div>';
+    var fotos = t.fotos || [];
+    var miniaturas = fotos.map(function (src, fIdx) {
+      return '<div class="foto-mini"><img src="' + src + '" alt="Foto ' + (fIdx + 1) + '" />' +
+        '<button type="button" class="foto-mini-eliminar" data-eliminar-foto="1" data-tarea-idx="' + tIdx + '" data-foto-idx="' + fIdx + '">✕</button></div>';
+    }).join('');
+    var inputFotos = '<label class="foto-agregar-btn">+ Agregar foto<input type="file" accept="image/*" multiple data-foto-input="1" data-tarea-idx="' + tIdx + '" hidden /></label>';
     if (necesitaDiag) {
-      var fotos = t.fotos || [];
-      var miniaturas = fotos.map(function (src, fIdx) {
-        return '<div class="foto-mini"><img src="' + src + '" alt="Foto ' + (fIdx + 1) + '" />' +
-          '<button type="button" class="foto-mini-eliminar" data-eliminar-foto="1" data-tarea-idx="' + tIdx + '" data-foto-idx="' + fIdx + '">✕</button></div>';
-      }).join('');
       bloque += '<div class="tarea-diagnostico">' +
         '<label>Diagnóstico de ' + escapeHtml(t.nombre) + '</label>' +
         '<textarea rows="2" placeholder="Qué se encontró y qué se recomienda..." data-diagnostico="1" data-tarea-idx="' + tIdx + '">' + escapeHtml(t.diagnostico || '') + '</textarea>' +
         '<label style="margin-top:8px">' + (t.nombre === 'Revisión tren delantero' ? 'Fotos del tren delantero (agrega todas las que necesites; salen en el informe)' : 'Fotos de los problemas encontrados (puedes agregar varias; salen en el informe)') + '</label>' +
-        '<div class="fotos-grid">' + miniaturas +
-          '<label class="foto-agregar-btn">+ Agregar foto<input type="file" accept="image/*" multiple data-foto-input="1" data-tarea-idx="' + tIdx + '" hidden /></label>' +
-        '</div>' +
+        '<div class="fotos-grid">' + miniaturas + inputFotos + '</div>' +
       '</div>';
+    } else {
+      // Cualquier otro servicio: el mecánico puede dejar observaciones y una o varias fotos (salen en el informe).
+      var hayObs = !!(t.diagnostico || fotos.length);
+      bloque += '<details class="tarea-obs"' + (hayObs ? ' open' : '') + '>' +
+        '<summary>📷 Observaciones y fotos' + (fotos.length ? ' (' + fotos.length + ')' : '') + ' <small>opcional</small></summary>' +
+        '<div class="tarea-diagnostico">' +
+          '<textarea rows="2" placeholder="Algo que notaste o que el cliente debería saber..." data-diagnostico="1" data-tarea-idx="' + tIdx + '">' + escapeHtml(t.diagnostico || '') + '</textarea>' +
+          '<div class="fotos-grid">' + miniaturas + inputFotos + '</div>' +
+        '</div></details>';
     }
     return bloque;
   }
