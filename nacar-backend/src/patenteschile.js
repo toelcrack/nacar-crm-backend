@@ -41,4 +41,21 @@ function consultarPatenteChile(patente) {
   });
 }
 
-module.exports = { consultarPatenteChile, mapearRespuesta };
+// Solo para diagnóstico (admin): devuelve qué respondió el servicio, sin exponer la llave.
+function diagnosticar(patente) {
+  const key = process.env.PATENTESCHILE_API_KEY;
+  const out = { llaveConfigurada: !!key, largoLlave: key ? key.length : 0, url: BASE + encodeURIComponent(patente) };
+  if (!key) return Promise.resolve(Object.assign(out, { resultado: 'Falta la variable PATENTESCHILE_API_KEY en Railway (o el servidor no se reinició después de crearla).' }));
+  return new Promise((resolve) => {
+    const mod = out.url.indexOf('https:') === 0 ? https : http;
+    const req = mod.get(out.url, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, timeout: 8000 }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve(Object.assign(out, { status: res.statusCode, respuesta: body.slice(0, 400) })));
+    });
+    req.on('timeout', () => req.destroy(new Error('tiempo agotado')));
+    req.on('error', (e) => resolve(Object.assign(out, { error: e.message })));
+  });
+}
+
+module.exports = { consultarPatenteChile, mapearRespuesta, diagnosticar };

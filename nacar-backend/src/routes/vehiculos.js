@@ -2,7 +2,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { requireAuth, requireAdmin, requireAcceso } = require('../auth');
 const { consultarPatenteNacional } = require('../getapi');
-const { consultarPatenteChile } = require('../patenteschile');
+const { consultarPatenteChile, diagnosticar } = require('../patenteschile');
 const { sugerirFiltros } = require('../filtros');
 const { resolverClienteId } = require('../clientes');
 const { listarPendientes } = require('../pendientes');
@@ -131,6 +131,11 @@ async function conFiltrosSugeridos(vehiculo) {
     return Object.assign({ filtrosSugeridos: null }, vehiculo);
   }
 }
+
+// Diagnóstico (solo administradores): /api/vehiculos/diagnostico-patente/ABCD12
+router.get('/diagnostico-patente/:patente', requireAdmin, async (req, res) => {
+  res.json(await diagnosticar(String(req.params.patente || '').trim().toUpperCase()));
+});
 
 router.get('/buscar/:patente', async (req, res) => {
   const patenteLimpia = String(req.params.patente || '').trim().toUpperCase();
