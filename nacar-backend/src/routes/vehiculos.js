@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { requireAuth, requireAdmin, requireAcceso } = require('../auth');
 const { consultarPatenteNacional } = require('../getapi');
+const { consultarPatenteChile } = require('../patenteschile');
 const { sugerirFiltros } = require('../filtros');
 const { resolverClienteId } = require('../clientes');
 const { listarPendientes } = require('../pendientes');
@@ -145,8 +146,15 @@ router.get('/buscar/:patente', async (req, res) => {
   }
 
   let datosNacionales = null;
+  // 1º patenteschile.cl (si hay llave PATENTESCHILE_API_KEY); 2º GetAPI como respaldo.
   try {
-    datosNacionales = await consultarPatenteNacional(patenteLimpia);
+    datosNacionales = await consultarPatenteChile(patenteLimpia);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('Error consultando patenteschile.cl para', patenteLimpia, '-', e.message);
+  }
+  try {
+    if (!datosNacionales) datosNacionales = await consultarPatenteNacional(patenteLimpia);
   } catch (e) {
     // No bloquea al mecánico: se loguea para que el administrador note si la key quedó mal
     // configurada o el servicio está caído, y se sigue igual al flujo de carga manual.
@@ -157,7 +165,7 @@ router.get('/buscar/:patente', async (req, res) => {
   if (!datosNacionales) {
     return res.status(404).json({
       error: 'No encontrado en la base del taller ni en el registro nacional.',
-      consultoRegistroNacional: !!process.env.GETAPI_API_KEY,
+      consultoRegistroNacional: !!(process.env.GETAPI_API_KEY || process.env.PATENTESCHILE_API_KEY),
     });
   }
 
